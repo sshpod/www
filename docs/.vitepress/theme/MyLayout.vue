@@ -21,11 +21,8 @@ const { frontmatter } = useData();
           <a href="https://github.com/sshpod/sshpod/actions/workflows/ci.yml" target="_blank" rel="noreferrer">
             <img src="https://img.shields.io/github/actions/workflow/status/sshpod/sshpod/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI" alt="CI status" />
           </a>
-          <a href="https://github.com/sshpod/sshpod" target="_blank" rel="noreferrer">
-            <img src="https://img.shields.io/badge/github-sshpod%2Fsshpod-111827?logo=github" alt="GitHub repository" />
-          </a>
           <a href="https://github.com/sshpod/sshpod/blob/main/LICENSE" target="_blank" rel="noreferrer">
-            <img src="https://img.shields.io/badge/license-BSD--3--Clause-DBAA6E" alt="BSD 3-Clause license" />
+            <img src="https://img.shields.io/badge/license-BSD--3--Clause-0B6FD1" alt="BSD 3-Clause license" />
           </a>
         </div>
       </div>

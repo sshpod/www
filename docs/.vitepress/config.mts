@@ -20,6 +20,7 @@ export default withMermaid(
       }
     },
     markdown: {
+      theme: "github-dark",
       // The roadmap mirrors the upstream README checklist.
       config: (md) => md.use(taskLists, { enabled: false, label: false })
     },

@@ -11,6 +11,16 @@
   --vp-button-brand-border: transparent;
   --vp-button-brand-bg: #0B6FD1;
   --vp-button-brand-hover-bg: #0A5AA8;
+  --vp-code-block-bg: #0f172a;
+  --vp-code-block-color: #f1f5f9;
+  --vp-code-lang-color: rgba(226, 232, 240, 0.6);
+  --vp-code-copy-code-bg: #1e293b;
+  --vp-code-copy-code-hover-bg: #334155;
+  --vp-code-copy-code-border-color: rgba(148, 163, 184, 0.25);
+  --vp-code-copy-code-hover-border-color: rgba(148, 163, 184, 0.45);
+  --vp-code-copy-code-active-text: #f1f5f9;
+  --vp-icon-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='rgba(226,232,240,0.85)' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect width='8' height='4' x='8' y='2' rx='1' ry='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3C/svg%3E");
+  --vp-icon-copied: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='rgba(74,222,128,0.95)' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect width='8' height='4' x='8' y='2' rx='1' ry='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3Cpath d='m9 14 2 2 4-4'/%3E%3C/svg%3E");
 }
 
 html.dark {
@@ -23,6 +33,7 @@ html.dark {
   --vp-c-text-2: #b1c1db;
   --vp-home-hero-name-color: #eff6ff;
   --vp-home-hero-name-background: none;
+  --vp-code-block-bg: #0d1526;
 }
 
 body { background: #ffffff; }
@@ -137,6 +148,22 @@ html.dark .VPFeature { border-color: #3A2E1E; background: var(--vp-c-bg-soft); }
   .hero-brand { padding-top: 0.75rem; margin-bottom: 7rem; }
   .VPHero .main { margin-top: 4rem; }
   .hero-logo { width: min(100%, 190px); }
+}
+
+/* Dark terminal-style code blocks in both light and dark themes */
+.vp-doc div[class*="language-"] {
+  background-color: var(--vp-code-block-bg);
+  border: 1px solid rgba(11, 111, 209, 0.22);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+}
+.vp-doc div[class*="language-"] pre,
+.vp-doc div[class*="language-"] code {
+  color: #f1f5f9;
+}
+html.dark .vp-doc div[class*="language-"] {
+  background-color: var(--vp-code-block-bg);
+  border-color: rgba(111, 182, 255, 0.18);
+  box-shadow: none;
 }
 
 /* D2 diagrams (light & dark SVG pairs) */

@@ -176,13 +176,3 @@ html.dark .vp-doc div[class*="language-"] {
 .d2-dark { display: none; }
 html.dark .d2-light { display: none; }
 html.dark .d2-dark { display: block; }
-
-/* Roadmap checklists (markdown-it-task-lists) */
-.vp-doc .task-list-item { list-style: none; }
-.vp-doc .contains-task-list { padding-left: 0.2rem; }
-.vp-doc .task-list-item-checkbox {
-  margin-right: 0.55rem;
-  accent-color: var(--vp-c-brand-1);
-  vertical-align: middle;
-  transform: translateY(-1px);
-}

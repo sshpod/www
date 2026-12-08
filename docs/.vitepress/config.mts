@@ -1,6 +1,5 @@
 import { defineConfig } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
-import taskLists from "markdown-it-task-lists";
 
 export default withMermaid(
   defineConfig({
@@ -20,9 +19,7 @@ export default withMermaid(
       }
     },
     markdown: {
-      theme: "github-dark",
-      // The roadmap mirrors the upstream README checklist.
-      config: (md) => md.use(taskLists, { enabled: false, label: false })
+      theme: "github-dark"
     },
     head: [
       ["link", { rel: "icon", href: "/favicon.ico", sizes: "48x48" }],
@@ -43,8 +40,7 @@ export default withMermaid(
       nav: [
         { text: "Install", link: "/install" },
         { text: "Quick Start", link: "/quick-start" },
-        { text: "CLI", link: "/cli" },
-        { text: "Roadmap", link: "/roadmap" }
+        { text: "CLI", link: "/cli" }
       ],
       sidebar: [
         {
@@ -66,7 +62,6 @@ export default withMermaid(
           text: "Reference",
           items: [
             { text: "CLI", link: "/cli" },
-            { text: "Roadmap", link: "/roadmap" },
             { text: "About", link: "/about" }
           ]
         }

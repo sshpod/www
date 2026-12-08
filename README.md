@@ -47,9 +47,9 @@ just test
 - `docs/.vitepress/config.mts` contains site config, nav, sidebar, and metadata.
 - `docs/.vitepress/theme/` contains the hero layout override and the palette.
 - `docs/install.md`, `docs/quick-start.md`, `docs/providers.md`, `docs/devcontainer.md`,
-  `docs/config.md`, `docs/cli.md`, `docs/roadmap.md`, and `docs/about.md` are the content.
+  `docs/config.md`, `docs/cli.md`, and `docs/about.md` are the content.
 - `docs/public/` contains generated logo variants, favicons, the social card, and `CNAME`.
-- Mermaid diagrams come from `vitepress-plugin-mermaid`; roadmap checkboxes from `markdown-it-task-lists`.
+- Mermaid diagrams come from `vitepress-plugin-mermaid`.
 - `assets/sshpod.png` is the original 1254x1254 artwork. Everything in `docs/public/`
   is derived from it with ImageMagick; see [Regenerating the logo](#regenerating-the-logo).
 

@@ -55,8 +55,25 @@ lifecycle hooks, `exec`/`ssh`, foreground TCP port forwarding, safe rebuilds
 with rollback, resolved tool `customizations`, and Git-bootstrapped remote
 workspaces. Compose execution, Feature-defined runtime metadata, unrestricted
 `runArgs`, automatic UID updates, environment probing, and GUI port actions
-remain outside the supported runtime subset. See the [roadmap](/roadmap) for the
-verified checklist and runtime compatibility matrix.
+remain outside the supported runtime subset.
+
+## Runtime compatibility matrix
+
+| Scenario | Local Podman | Loopback OpenSSH | Separate SSH host |
+| --- | --- | --- | --- |
+| Generated Ubuntu Noble image | Started and checked OS identity | — | — |
+| Rust Trixie, source bind mount, offline Cargo build/run/test | Passed | Passed from a remote clone | Passed from a remote clone |
+| Interactive terminal, exit status, stop/start | PTY and persistent container ID | PTY, Ctrl-C, remote edits and container state | PTY, Ctrl-C, edits and compiled binary survived restart |
+| Dockerfile build | Tested relative paths, project-root context, reuse and invalid Dockerfile recovery | — | Built a Dockerfile and read a marker created by the build |
+| Ordered OCI and local Features | Tested image and Dockerfile bases, options, frozen locks and drift | — | Tested frozen lock, build order, environment, restart and changed options on rebuild |
+| Lifecycle hooks and named volumes | Checked ordering, concurrent hooks, attachment and volume persistence | — | Volume and source survived rollback, replacement and deletion |
+| Explicit rebuild and delete | Recovered after failed hooks, competing creation and interrupted swaps | Tested replacement and removal | Restored original ID on failure and promoted a new ID on success |
+| Foreground TCP forwarding | BusyBox and socat, binary streams, conflict handling and shutdown | Same checks through OpenSSH | Binary round trip over a loopback-only listener |
+| Git signing across sessions | Compared host and container Git configuration bytes | Compared configuration and signed with a disposable container agent | Checked Git configuration with agent forwarding disabled |
+
+These runs used Linux amd64 and rootless Podman (the separate host ran Debian 13
+and Podman 5.4.2). A dash indicates that the scenario was not exercised on that
+target. ARM64 runtime behavior remains unverified.
 
 ## Project
 

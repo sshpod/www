@@ -10,7 +10,6 @@
     "preview": "vitepress preview docs"
   },
   "devDependencies": {
-    "markdown-it-task-lists": "^2.1.1",
     "mermaid": "^11.4.1",
     "vitepress": "^1.6.4",
     "vitepress-plugin-mermaid": "^2.0.17"

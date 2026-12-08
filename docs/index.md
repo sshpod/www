@@ -27,4 +27,3 @@ features:
     link: /providers
 ---
 
-> `sshpod` is experimental software before 1.0 — APIs, configuration, and behavior may still evolve. It supports persistent, interactive Podman workspaces locally or over SSH, including Dockerfile builds, build-time Features, lifecycle hooks, foreground TCP port forwarding, safe rebuilds, and Git-bootstrapped remote workspaces. The [roadmap](/roadmap) tracks what is verified.

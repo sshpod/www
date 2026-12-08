@@ -49,10 +49,11 @@ sshpod provider list
 ```
 
 ```text
-NAME      TYPE   HOST                      PODMAN  DEFAULT
-local     local  -                         podman  yes
-sandbox   ssh    sandbox                   podman  -
-infra-vm  ssh    devops@infra.example.net  podman  -
+NAME     | TYPE  | HOST                     | PODMAN | DEFAULT
+---------+-------+--------------------------+--------+--------
+local    | local | -                        | podman | yes
+sandbox  | ssh   | sandbox                  | podman | -
+infra-vm | ssh   | devops@infra.example.net | podman | -
 ```
 
 Columns are aligned to the configured providers. `-` means the field does not

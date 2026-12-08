@@ -35,8 +35,9 @@ sshpod exec myproject --provider local -- pwd
 `sshpod` with no subcommand is the same as `sshpod list`:
 
 ```text
-WORKSPACE   PROVIDERS   STATUS
-myproject   local       running:local
+WORKSPACE | PROVIDERS | STATUS
+----------+-----------+--------------
+myproject | local     | running:local
 ```
 
 Containers are named deterministically per workspace and provider, so the

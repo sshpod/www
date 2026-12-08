@@ -36,12 +36,13 @@ sshpod list
 sshpod          # same thing
 ```
 
-Output is tab-separated, one row per workspace, with per-provider states joined
-by commas:
+Output is a table with one row per workspace and per-provider states joined by
+commas:
 
 ```text
-WORKSPACE   PROVIDERS      STATUS
-myproject   local,sandbox  running:local,not-created:sandbox
+WORKSPACE | PROVIDERS     | STATUS
+----------+---------------+----------------------------------
+myproject | local,sandbox | running:local,not-created:sandbox
 ```
 
 | State | Meaning |
@@ -268,9 +269,10 @@ sshpod provider delete <name>
 `provider list` aligns columns to the configured providers:
 
 ```text
-NAME      TYPE   HOST     PODMAN  DEFAULT
-local     local  -        podman  yes
-sandbox   ssh    sandbox  podman  -
+NAME    | TYPE  | HOST    | PODMAN | DEFAULT
+--------+-------+---------+--------+--------
+local   | local | -       | podman | yes
+sandbox | ssh   | sandbox | podman | -
 ```
 
 ```text

@@ -139,6 +139,17 @@ html.dark .VPFeature { border-color: #3A2E1E; background: var(--vp-c-bg-soft); }
   .hero-logo { width: min(100%, 190px); }
 }
 
+/* D2 diagrams (light & dark SVG pairs) */
+.d2-diagram {
+  display: block;
+  margin: 1.5rem auto;
+  max-width: 100%;
+  height: auto;
+}
+.d2-dark { display: none; }
+html.dark .d2-light { display: none; }
+html.dark .d2-dark { display: block; }
+
 /* Roadmap checklists (markdown-it-task-lists) */
 .vp-doc .task-list-item { list-style: none; }
 .vp-doc .contains-task-list { padding-left: 0.2rem; }

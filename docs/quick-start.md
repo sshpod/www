@@ -124,34 +124,8 @@ container.
 
 ## What `up` actually does
 
-```mermaid
-flowchart TD
-    up["sshpod up WORKSPACE"] --> target["Resolve provider and workspace source"]
-    target --> execution{Execution target}
-    execution -->|Local| local["Use the local checkout"]
-    execution -->|SSH| remote["Clone or reuse the checkout on the remote host"]
-    local --> discover["Discover and select devcontainer.json"]
-    remote --> discover
-    discover --> found{Configuration found?}
-    found -->|No| error["Stop with an actionable error"]
-    found -->|Yes| parse["Parse JSONC and validate configuration"]
-    parse --> valid{Configuration supported?}
-    valid -->|No| error
-    valid -->|Yes| initialize["Check Podman and run initializeCommand"]
-    initialize --> image{Image source}
-    image -->|image| existing["Use the configured image"]
-    image -->|build / features| build["Build image with Podman (and Features)"]
-    existing --> state{Container state}
-    build --> state
-    state -->|Missing| create["Podman create and start"]
-    state -->|Stopped| start["Podman start"]
-    state -->|Running| reuse["Reuse running container & resume pending hooks"]
-    create --> createHooks["onCreate → updateContent → postCreate"]
-    createHooks --> startHook["Run postStartCommand"]
-    start --> startHook
-    startHook --> ready["Development workspace ready"]
-    reuse --> ready
-```
+<img class="d2-diagram d2-light" src="/up-flow.svg" alt="Flowchart of sshpod up from provider resolution and devcontainer.json discovery to container lifecycle hooks" />
+<img class="d2-diagram d2-dark" src="/up-flow-dark.svg" alt="Flowchart of sshpod up from provider resolution and devcontainer.json discovery to container lifecycle hooks" />
 
 sshpod owns the orchestration layer shown above; Podman remains the container
 runtime.

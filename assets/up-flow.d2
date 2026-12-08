@@ -1,0 +1,111 @@
+# Render with:
+#   d2 --layout elk --pad 24 assets/up-flow.d2 docs/public/up-flow.svg
+#   d2 --layout elk --pad 24 --theme 200 assets/up-flow-dark.d2 docs/public/up-flow-dark.svg
+direction: down
+
+style: {
+  fill: transparent
+}
+
+classes: {
+  entry: {
+    style: {
+      fill: "#0B6FD1"
+      stroke: "#0A5AA8"
+      font-color: "#FFFFFF"
+      border-radius: 12
+      bold: true
+    }
+  }
+  step: {
+    style: {
+      fill: "#F0F4FF"
+      stroke: "#758BBF"
+      font-color: "#192848"
+      border-radius: 12
+    }
+  }
+  branch: {
+    style: {
+      fill: "#E4F0FD"
+      stroke: "#0B6FD1"
+      font-color: "#162033"
+      border-radius: 12
+    }
+  }
+  ready: {
+    style: {
+      fill: "#E6F7EF"
+      stroke: "#46947B"
+      font-color: "#143A2F"
+      border-radius: 12
+      bold: true
+    }
+  }
+  error: {
+    style: {
+      fill: "#FFF2D6"
+      stroke: "#BB8D3E"
+      font-color: "#4A3410"
+      border-radius: 12
+    }
+  }
+}
+
+up: "sshpod up <workspace>\nResolve provider & workspace source" {
+  class: entry
+}
+
+local: "Local provider\nUse local checkout" {
+  class: branch
+}
+
+remote: "SSH provider\nClone or reuse checkout on remote host" {
+  class: branch
+}
+
+discover: "Discover, parse & validate devcontainer.json\nCheck Podman & run initializeCommand" {
+  class: step
+}
+
+error: "Missing or unsupported config\nStop with actionable error" {
+  class: error
+}
+
+image: "Prepare image\nPull image, build Dockerfile & install Features" {
+  class: step
+}
+
+create: "Missing container\nPodman create & start\nonCreate → updateContent → postCreate" {
+  class: branch
+}
+
+start: "Stopped container\nPodman start" {
+  class: branch
+}
+
+reuse: "Running container\nReuse & resume any pending hooks" {
+  class: branch
+}
+
+post_start: "Run postStartCommand" {
+  class: step
+}
+
+ready: "Development workspace ready" {
+  class: ready
+}
+
+up -> local
+up -> remote
+local -> discover
+remote -> discover
+discover -> error: "Invalid"
+discover -> image: "Valid"
+image -> create
+image -> start
+image -> reuse
+create -> post_start
+start -> post_start
+post_start -> ready
+reuse -> ready

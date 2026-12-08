@@ -29,13 +29,15 @@ client, so it can be a hostname, a `user@host`, or an alias defined in
 `~/.ssh/config`:
 
 ```sh
-sshpod provider add infra-vm --type ssh --host devops@infra.example.net --ssh-arg -A
+sshpod provider add infra-vm --type ssh --host devops@infra.example.net \
+  --ssh-arg=-J --ssh-arg=bastion
 ```
 
-`--ssh-arg` may be repeated and accepts leading hyphens; each value is stored and
-passed through to `ssh`. Everything else — identities, proxy jumps, port
-overrides, multiplexing — belongs in `~/.ssh/config`. sshpod does not implement
-SSH and does not duplicate its configuration.
+`--ssh-arg` may be repeated and accepts leading hyphens; each entry is one
+OpenSSH argument (for example, `-i`, `-J`, `-F`, `-l`, `-p`, or selected
+connection-related `-o` options). Use an `~/.ssh/config` host alias for more
+complex settings. sshpod supplies the destination, command, and terminal mode;
+it does not implement SSH and does not duplicate its configuration.
 
 Host values are validated to letters, digits, `.`, `_`, `-`, and `@`, and may not
 begin with a hyphen.
@@ -47,14 +49,14 @@ sshpod provider list
 ```
 
 ```text
-NAME      TYPE    HOST                        PODMAN   DEFAULT
-local     local   -                           podman   yes
-sandbox   ssh     sandbox                     podman   -
-infra-vm  ssh     devops@infra.example.net    podman   -
+NAME      TYPE   HOST                      PODMAN  DEFAULT
+local     local  -                         podman  yes
+sandbox   ssh    sandbox                   podman  -
+infra-vm  ssh    devops@infra.example.net  podman  -
 ```
 
-Columns are tab-separated. `-` means the field does not apply or the provider is
-not the default.
+Columns are aligned to the configured providers. `-` means the field does not
+apply or the provider is not the default.
 
 ## Deleting a provider
 
@@ -68,8 +70,12 @@ Deleted provider "sandbox"; existing containers and source directories were not 
 
 Deleting a provider also removes its workspace targets and prunes workspaces that
 no longer have any target. It does not stop or remove containers, and it does not
-touch source directories — local or remote. The provider named by
-`defaultProvider` cannot be deleted.
+touch source directories — local or remote. Delete any managed containers you no
+longer need with [`sshpod delete`](/cli#delete) before deleting their provider.
+
+A provider cannot be deleted if it is named by `defaultProvider` or if one of
+its workspaces has an unfinished rebuild (recover it with
+[`sshpod rebuild`](/cli#rebuild) first).
 
 ## Naming rules
 
@@ -80,8 +86,13 @@ always maps to the container `sshpod-myproject-local`.
 
 ## Selecting a provider
 
-A workspace can have several provider targets. With one target, sshpod selects it
-automatically. With several, an interactive terminal prompts:
+When a command does not pass `--provider`:
+
+1. For a **new workspace**, all configured providers are eligible. For an
+   **existing workspace**, its saved targets are the candidates.
+2. If `defaultProvider` is among the eligible candidates, sshpod selects it.
+3. Otherwise, if only one candidate remains, sshpod selects it automatically.
+4. With multiple remaining candidates, an interactive terminal prompts:
 
 ```text
 1) local
@@ -97,14 +108,32 @@ sshpod up myproject --provider sandbox
 
 ## How a remote workspace is materialized
 
-On an SSH provider, sshpod reads `remote.origin.url` from the local Git checkout
-and clones it on the remote host into a predictable directory under
+On an SSH provider, pass `--repo <URL>` to `sshpod up` (or omit it inside a
+local Git checkout to use its `remote.origin.url`). sshpod clones the repository
+on the remote host into a predictable directory under
 `.local/share/sshpod/workspaces/`. If that directory already contains a Git
 checkout it is reused instead of cloned again.
 
-A remote target can also point at an existing absolute path on the remote host —
-see [workspace targets](/config#workspaces). Synchronizing a local directory to a
-remote host is not supported yet.
+The remote host needs read access to the repository. For private repositories,
+use an SSH URL or configure a Git credential helper on the remote host. A remote
+target can also point at an existing absolute directory on the remote host — see
+[workspace targets](/config#workspaces).
+
+::: info Upgrading from sshpod 0.2.0 `sync`
+`sshpod sync` was removed in favor of Git-bootstrapped workspaces. Workspaces
+synchronized with sshpod 0.2.0 continue using their existing remote checkouts.
+If an initial 0.2.0 sync was interrupted, finish it with sshpod 0.2.0 from the
+original local checkout before starting or rebuilding that target, or choose a
+new workspace name with `sshpod up --repo`.
+:::
+
+## Git and SSH signing
+
+sshpod leaves host and container Git configuration under your control. It does
+not write signing settings, install a signing helper, copy private keys, or
+mount an agent socket. A literal public `user.signingkey` continues to use the
+signer Git selects, including native `ssh-keygen -Y sign -U` when a matching
+agent is available.
 
 ## Failure modes
 

@@ -3,13 +3,12 @@
 sshpod reads the same `devcontainer.json` that other Dev Container tools read.
 The [Dev Container specification](https://containers.dev/implementors/spec/) is
 the compatibility target: sshpod follows it where practical instead of defining
-an sshpod-specific workspace format. The long-term goal is for existing
-DevPod/devcontainer projects to migrate with little or no modification.
+an sshpod-specific workspace format.
 
-Version 0.1.x interprets a subset. The parser is strict about it — unknown
-properties are rejected with `devcontainer property "X" is not supported yet`
-rather than silently ignored, so you always know what sshpod did and did not act
-on.
+The parser models the official base schema. Unknown top-level properties are
+preserved and reported as warnings for forward compatibility, while malformed
+known properties remain errors. Unsupported runtime properties fail clearly
+before container creation so you always know what sshpod did and did not act on.
 
 ## Discovery
 
@@ -25,70 +24,110 @@ saved to the workspace target, so it only has to be made once. When nothing is
 found, sshpod stops with an error listing the locations it checked — it never
 invents a default environment.
 
-JSON with C and C++ style comments (JSONC) is accepted, so trailing `//` notes in
-a real-world `devcontainer.json` parse fine.
+Strict JSONC (`//` and `/* ... */` comments) is accepted.
 
 ## Supported properties
 
 | Property | Notes |
 | --- | --- |
 | `name` | Used as the workspace label. |
-| `image` | Pulled and used as-is. |
-| `build.dockerfile`, `build.context` | Simple form only. Exactly one of `image` or `build` must be present. |
+| `image` | Must provide `/bin/sh` and `sleep`. sshpod warns if the image carries a `devcontainer.metadata` label because it does not merge label-defined defaults, users, or hooks. |
+| `build` | Configuration-relative `dockerfile` and `context`, plus `args`, `target`, `cacheFrom` (untagged Buildah cache repositories populated with `podman build --layers --cache-to`), and validated `options` (`--add-host`, `--platform`, `--label`, `--network` `none`/`default`/`private`, `--no-cache`, `--pull`). |
+| `features`, `overrideFeatureInstallOrder` | Build-time OCI references and relative local Feature directories beneath `.devcontainer`. Requires `@devcontainers/cli` 0.92.0+ on the provider. Existing project lockfiles are enforced and kept byte-identical. |
 | `workspaceFolder` | Defaults to `/workspaces/<workspace>`. |
-| `workspaceMount` | Bind mounts only. Defaults to a bind of the source onto the workspace folder. |
-| `mounts` | String-form bind mounts only. |
-| `containerEnv`, `remoteEnv` | Passed to `podman create` and to lifecycle `exec` calls respectively. |
-| `containerUser`, `remoteUser` | Mapped to `--user`. |
-| `initializeCommand` | Runs on the host. |
-| `onCreateCommand`, `updateContentCommand`, `postCreateCommand`, `postStartCommand` | Run inside the container. |
+| `workspaceMount` | String-form mount overriding the default bind of the source onto `workspaceFolder`. |
+| `mounts` | String-form and object-form bind and named-volume mounts. |
+| `runArgs` | Rootless user namespace mapping via `--userns=keep-id` or `--userns=keep-id:uid=…,gid=…`. |
+| `containerEnv`, `remoteEnv` | `containerEnv` applies at container creation; `remoteEnv` applies to sessions and container hooks (a `null` value unsets an inherited variable). |
+| `containerUser`, `remoteUser` | `containerUser` applies at creation; `remoteUser` applies to sessions and container hooks. |
+| `forwardPorts`, `portsAttributes`, `otherPortsAttributes` | Used by [`sshpod forward`](/cli#forward) to bind local IPv4 loopback TCP listeners on request. |
+| `customizations` | Exposed with resolved variables via [`sshpod customizations`](/cli#customizations). |
+| `initializeCommand` | Runs on the selected host on each `up`, in the workspace directory. |
+| `onCreateCommand`, `updateContentCommand`, `postCreateCommand`, `postStartCommand`, `postAttachCommand` | Run inside the container in string, array, or concurrent object form. |
 
-Lifecycle commands accept both the string form (run through `/bin/sh -c`) and the
-argv-array form (run directly).
+## Dev Container Features
+
+For projects using `features`, install stable Dev Container CLI `0.92.0` or
+later on the provider (for example, `npm install --global @devcontainers/cli@0.92.0`).
+Local Feature directories beneath `.devcontainer` additionally require Bash, GNU
+`tar`, coreutils, and findutils, and must contain only regular files and
+directories.
+
+- Feature installers run as `root` during the image build. Review Features and
+  their dependencies before starting a project, and keep credentials out of
+  Feature options (which can appear in generated image layers and build caches).
+- Image-baked tools and environment variables work. If Feature metadata requests
+  additional runtime behavior (such as a mount, capability, or lifecycle hook),
+  sshpod reports the unsupported property before creating the container.
+- The Feature builder stages configuration in a private directory under `/tmp`
+  (`sshpod-feature.??????????`) and cleans it up on completion or signal.
 
 ## Variable substitution
 
-Supported today:
+The planner resolves seven Dev Container variables in supported runtime settings
+and tool customizations:
 
 - `${localWorkspaceFolder}` and `${localWorkspaceFolderBasename}`
 - `${containerWorkspaceFolder}` and `${containerWorkspaceFolderBasename}`
-- `${localEnv:NAME}`
-- `${env:NAME}`
+- `${localEnv:NAME}` (and `${localEnv:NAME:default}`) — reads the selected provider's environment
+- `${containerEnv:NAME}` (and `${containerEnv:NAME:default}`) — in `remoteEnv`, reads the container environment
+- `${devcontainerId}` — stable ID per workspace, provider, and checkout; survives rebuilds
 
-Anything else fails loudly with `devcontainer variable ${X} is not supported yet`.
+Substitution preserves argument boundaries in array-form lifecycle hooks. Use
+array form when a value may contain whitespace or shell syntax.
 
 ## Lifecycle order
 
-`initializeCommand` runs on the selected host, in the workspace directory. The
-remaining commands run inside the container, in basic specification order:
+Lifecycle commands accept string form (run via `/bin/sh -c`), argv-array form
+(run directly), and object form (named commands run concurrently in batches of
+up to 16, waiting for all commands in the stage before advancing):
 
-- new container: `onCreateCommand` → `updateContentCommand` → `postCreateCommand`, then `postStartCommand`
-- existing container, stopped or already running: `postStartCommand` only
+- **Every `up`**: `initializeCommand` runs on the selected host in the workspace
+  directory.
+- **New container**: `onCreateCommand` → `updateContentCommand` →
+  `postCreateCommand` → `postStartCommand`.
+- **Restarting a stopped container**: `postStartCommand`.
+- **Interactive shell (`sshpod ssh`)**: `postAttachCommand` runs before the
+  shell starts (`sshpod exec` runs the requested command directly without
+  `postAttachCommand`).
 
-On SSH providers, both host and Podman commands execute through the configured
-OpenSSH host.
+If a lifecycle hook fails, setup stops and records the pending hook. Fix the
+cause and run `sshpod up` again to resume from that hook.
 
-## Not supported yet
+::: warning Trust boundary
+Review a project's `devcontainer.json` before starting it. `initializeCommand`
+runs as your user on the selected host, `mounts` grant the declared host access,
+and lifecycle commands run inside the container.
+:::
 
-- lifecycle command *objects* (the parallel form)
-- Dev Container Features
-- `customizations`
-- Compose-based configurations
-- build arguments and build options
-- non-bind mount forms, and the object form of `mounts`
-- `forwardPorts`, `portsAttributes`, and port forwarding generally
-- `postAttachCommand`
-- full variable substitution
-- source synchronization from a local directory to a remote host
-- container reconciliation after the configuration changes
+## Configuration changes and rebuilds
 
-Reaching for one of these is not a silent failure — sshpod stops and names the
-property. Progress against the full specification is tracked on the
-[roadmap](/roadmap).
+New containers carry a SHA-256 fingerprint of creation settings — including the
+image reference or Dockerfile path/contents/context/args/target, Features and
+lockfile, mounts, workspace folder, `containerEnv`, `containerUser`, user
+namespace mode, and creation hooks.
+
+- If creation settings change, `sshpod up` stops and preserves the existing
+  container. Revert the change to resume, or run [`sshpod rebuild`](/cli#rebuild)
+  to stage a replacement with automatic rollback on failure.
+- Changes to per-session settings (`remoteEnv`, `remoteUser`) take effect on the
+  next session without a rebuild.
+- `rebuild` always re-prepares the image, even when only files in the Dockerfile
+  build context changed.
+
+## Outside the supported runtime subset
+
+- Docker Compose configurations (`dockerComposeFile`)
+- Feature-defined runtime metadata (mounts, capabilities, hooks, security options)
+- Generic `runArgs` beyond `--userns=keep-id`
+- `waitFor`, automatic UID updates (`updateRemoteUserUID`), and environment probing
+- GUI/browser port actions (`openBrowser`, `openPreview`), command-regex port
+  selectors, and automatic port elevation (`elevateIfNeeded`)
+- Secrets metadata and unknown extensions remain inert
 
 ## What the container looks like
 
-sshpod creates the container itself rather than delegating to a shim:
+sshpod creates the container directly with Podman:
 
 ```sh
 podman create --name sshpod-<workspace>-<provider> \
@@ -99,10 +138,7 @@ podman create --name sshpod-<workspace>-<provider> \
   <image>
 ```
 
-It is kept alive by a long sleep loop as its entrypoint, and lifecycle commands
-run through `podman exec --workdir <workspaceFolder>`. A `build` configuration is
-compiled first with `podman build` and tagged
-`localhost/sshpod-<workspace>-<provider>:latest`.
-
-Because the naming and labels are deterministic, plain `podman ps`,
-`podman logs`, and `podman exec` all work against an sshpod workspace.
+sshpod verifies all three ownership labels before entering, starting, stopping,
+or deleting an existing container. Because naming and labels are deterministic,
+plain `podman ps`, `podman logs`, and `podman exec` work directly against an
+sshpod workspace.

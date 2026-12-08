@@ -1,25 +1,38 @@
 # Install
 
-`sshpod` is a single static binary. Version 0.1.0 is not tagged yet, so building
-from source is the reliable path today; the packaged artifacts below are produced
-by the release workflow as soon as the first version tag lands.
+`sshpod` is a single static binary. Version `0.2.0` is available on
+[crates.io](https://crates.io/crates/sshpod) and
+[GitHub Releases](https://github.com/sshpod/sshpod/releases). Install from
+source if you want the latest development-branch changes (such as
+`sshpod up --repo`).
 
 ## Requirements
 
 On the machine running `sshpod`:
 
-- Rust 1.88 or newer, if you build from source
+- Rust 1.89 or newer, if you build from source
 - OpenSSH client, for SSH providers
-- Git, to let sshpod clone a workspace onto a remote host
+- Git, if you omit `--repo` and let sshpod read `remote.origin.url` from a local checkout
 
 On the machine where containers run — your laptop for a `local` provider, the
 remote host for an `ssh` provider:
 
 - Podman, or another Podman-compatible CLI (configurable per provider)
 - Git, if the workspace source is cloned there
+- `@devcontainers/cli` 0.92.0 or newer (optional — only needed for projects that use Dev Container `features`; local Features also need Bash, GNU `tar`, coreutils, and findutils)
+
+Inside containers that use [`sshpod forward`](/cli#forward):
+
+- `socat` or BusyBox `nc`
 
 sshpod does not provision machines. A remote host must already exist, be
 reachable through OpenSSH, and have Podman installed.
+
+## From crates.io
+
+```sh
+cargo install sshpod --locked
+```
 
 ## From source
 
@@ -27,15 +40,6 @@ reachable through OpenSSH, and have Podman installed.
 git clone https://github.com/sshpod/sshpod.git
 cd sshpod
 cargo install --path . --locked
-```
-
-## From crates.io
-
-Publishing to crates.io happens on the first version tag. Once that release is
-out:
-
-```sh
-cargo install sshpod --locked
 ```
 
 ## Prebuilt binaries
@@ -80,21 +84,22 @@ sshpod --version
 sshpod doctor
 ```
 
-`sshpod -V` prints the package version. `sshpod --version` also includes the
-source Git commit when it was available at build time; builds contain no
-timestamp.
+`sshpod -V` prints the package version (for example, `sshpod 0.2.0`).
+`sshpod --version` also includes the nine-character source Git commit and commit
+date in parentheses when built from Git (or the nine-character commit alone for
+packaged crates).
 
 `sshpod doctor` runs `podman --version` locally and reports it:
 
 ```text
-Podman CLI: podman version 5.3.1
+Podman CLI: podman version 5.4.2
 Local executable check passed. Runtime and remote connectivity were not checked.
 ```
 
 ::: tip
 `doctor` only checks the local Podman executable. It does not connect to SSH
 providers or verify a remote Podman — a failing SSH provider surfaces on the next
-[`up`](/cli#up) instead.
+[`up`](/cli#up) or [`status`](/cli#status) instead.
 :::
 
 Next: [Quick Start](/quick-start).

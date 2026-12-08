@@ -48,10 +48,15 @@ and session management.
 
 ## Current state
 
-Version 0.1.x implements a deliberately limited vertical slice: discover a
-`devcontainer.json`, create or start its container, report its status, and stop
-it. It does not implement the full Dev Container specification, and the
-[roadmap](/roadmap) is deliberately conservative about what counts as done.
+`sshpod` is experimental before 1.0, so APIs, configuration, and behavior may
+still change. It supports persistent, interactive workspaces on local and SSH
+Podman providers — including image and Dockerfile builds, build-time Features,
+lifecycle hooks, `exec`/`ssh`, foreground TCP port forwarding, safe rebuilds
+with rollback, resolved tool `customizations`, and Git-bootstrapped remote
+workspaces. Compose execution, Feature-defined runtime metadata, unrestricted
+`runArgs`, automatic UID updates, environment probing, and GUI port actions
+remain outside the supported runtime subset. See the [roadmap](/roadmap) for the
+verified checklist and runtime compatibility matrix.
 
 ## Project
 

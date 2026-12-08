@@ -27,4 +27,4 @@ features:
     link: /providers
 ---
 
-> `sshpod` is early-stage software. Version 0.1.x implements a deliberately limited vertical slice — discover a `devcontainer.json`, create or start its container, report its status, and stop it. It does not implement the full Dev Container specification. The [roadmap](/roadmap) tracks what is verified as complete.
+> `sshpod` is experimental software before 1.0 — APIs, configuration, and behavior may still evolve. It supports persistent, interactive Podman workspaces locally or over SSH, including Dockerfile builds, build-time Features, lifecycle hooks, foreground TCP port forwarding, safe rebuilds, and Git-bootstrapped remote workspaces. The [roadmap](/roadmap) tracks what is verified.

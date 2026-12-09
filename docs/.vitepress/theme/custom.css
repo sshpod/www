@@ -52,7 +52,15 @@ html.dark .VPNav { background: #0b1220; }
   transform: translateY(4px);
 }
 
-.VPHero .image { max-width: 420px; }
+.VPHero .image { margin: 0; }
+.VPHero .image-container {
+  width: auto !important;
+  height: auto !important;
+  transform: none !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .VPHero .image-bg { display: none; }
 
 .VPHero .name,
@@ -69,15 +77,15 @@ html.dark .VPNav { background: #0b1220; }
   color: var(--vp-c-text-2);
 }
 
-.hero-brand { width: min(100%, 400px); margin: 0 auto; padding: 1rem 0; }
-.hero-logo { display: block; width: min(100%, 220px); margin: 0 auto 1.75rem; }
+.hero-brand { display: flex; align-items: center; justify-content: center; }
+.hero-logo { display: block; width: 200px; height: auto; margin: 0; }
 
 .hero-badges {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem;
-  margin-top: 0.25rem;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  margin-top: 1.25rem;
 }
 .hero-badges a { line-height: 0; }
 .hero-badges img { display: block; }
@@ -136,18 +144,38 @@ html.dark .VPFeature { border-color: #3A2E1E; background: var(--vp-c-bg-soft); }
 }
 
 @media (min-width: 960px) {
-  .VPHero.has-image .container { align-items: center; }
-  .VPHero.has-image .main { max-width: 560px; }
-  .VPHero.has-image .image { display: flex; justify-content: flex-end; }
+  .VPHero.has-image .container {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 3.5rem;
+  }
+  .VPHero.has-image .image {
+    order: 1;
+    flex: 0 0 auto;
+    width: auto;
+    margin: 0;
+  }
+  .VPHero.has-image .main {
+    order: 2;
+    flex: 0 1 560px;
+    max-width: 560px;
+  }
 }
 @media (max-width: 959px) {
-  .hero-brand { margin-bottom: 5rem; }
-  .VPHero .main { margin-top: 3rem; }
+  .VPHero.has-image .image {
+    order: 1;
+    margin: 0 auto 1.5rem;
+  }
+  .VPHero.has-image .main {
+    order: 2;
+    margin-top: 0;
+  }
+  .hero-logo { width: 156px; }
+  .hero-badges { justify-content: center; }
 }
 @media (max-width: 640px) {
-  .hero-brand { padding-top: 0.75rem; margin-bottom: 7rem; }
-  .VPHero .main { margin-top: 4rem; }
-  .hero-logo { width: min(100%, 190px); }
+  .hero-logo { width: 136px; }
 }
 
 /* Dark terminal-style code blocks in both light and dark themes */

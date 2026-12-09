@@ -51,7 +51,7 @@ just test
   `docs/cli.md`, `docs/troubleshooting.md`, and `docs/about.md` are the content.
 - `docs/public/` contains the vector `logo.svg`, generated PNG/ICO favicons,
   `social-card.svg` / `social-card.png`, and `architecture*.svg` / `up-flow*.svg` diagrams.
-- Mermaid diagrams come from `vitepress-plugin-mermaid`.
+- D2 diagram sources live in `assets/*.d2` and can be re-rendered with `just diagrams`.
 - `assets/logo.svg` is the vector source artwork and `assets/sshpod.png` is the
   1024×1024 square master PNG.
 

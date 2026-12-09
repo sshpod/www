@@ -101,48 +101,6 @@ html.dark .VPButton.alt { background: #0f1724 !important; border-color: #3A2E1E 
 .VPFeatures .VPFeature { border: 1px solid #EADCC6; background: var(--vp-c-bg-soft); }
 html.dark .VPFeatures .VPFeature { border-color: #3A2E1E; background: var(--vp-c-bg-soft); }
 
-/* Mermaid diagrams render as inline SVG. The plugin forces mermaid's own
-   "dark" theme in dark mode, so repaint both themes from the site palette
-   instead of inheriting two different grey scales. */
-.mermaid { overflow-x: auto; }
-.mermaid svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
-
-.mermaid svg .node rect,
-.mermaid svg .node polygon,
-.mermaid svg .node circle,
-.mermaid svg .node path {
-  fill: var(--vp-c-bg-soft) !important;
-  stroke: var(--vp-c-brand-1) !important;
-  stroke-width: 1.4px !important;
-}
-.mermaid svg .node .label,
-.mermaid svg .nodeLabel,
-.mermaid svg .nodeLabel * {
-  fill: var(--vp-c-text-1) !important;
-  color: var(--vp-c-text-1) !important;
-}
-.mermaid svg .edgePath path,
-.mermaid svg .flowchart-link {
-  stroke: var(--vp-c-text-2) !important;
-}
-.mermaid svg marker path,
-.mermaid svg .arrowheadPath {
-  fill: var(--vp-c-text-2) !important;
-  stroke: none !important;
-}
-.mermaid svg .edgeLabel,
-.mermaid svg .edgeLabel rect,
-.mermaid svg .edgeLabel foreignObject div {
-  fill: var(--vp-c-bg) !important;
-  background: var(--vp-c-bg) !important;
-}
-.mermaid svg .edgeLabel .edgeLabel,
-.mermaid svg .edgeLabel text,
-.mermaid svg .edgeLabel tspan {
-  fill: var(--vp-c-text-2) !important;
-  color: var(--vp-c-text-2) !important;
-}
-
 @media (min-width: 960px) {
   .VPHero.has-image .container {
     flex-direction: row;

@@ -50,12 +50,16 @@ and session management.
 
 `sshpod` is experimental before 1.0, so APIs, configuration, and behavior may
 still change. It supports persistent, interactive workspaces on local and SSH
-Podman providers — including image and Dockerfile builds, build-time Features,
-lifecycle hooks, `exec`/`ssh`, foreground TCP port forwarding, safe rebuilds
-with rollback, resolved tool `customizations`, and Git-bootstrapped remote
-workspaces. Compose execution, Feature-defined runtime metadata, unrestricted
-`runArgs`, automatic UID updates, environment probing, and GUI port actions
-remain outside the supported runtime subset.
+Podman providers — including image, Dockerfile, and single-file
+[Compose](/compose) workspaces, build-time Features, lifecycle hooks, personal
+[dotfiles](/dotfiles), `exec`/`ssh` (with `--start` and one-time `--env` /
+`--env-file` overrides), [OpenSSH and editor access](/openssh) via `ssh-config`,
+foreground TCP port forwarding, safe rebuilds with rollback, preflight
+`doctor --provider` / `check` diagnostics, provisioning `logs`, resolved tool
+`customizations`, `--output json`, and Git-bootstrapped remote workspaces with
+positional URLs and `--ref`. Feature-defined runtime metadata, multi-file
+Compose, unrestricted `runArgs`, automatic UID updates, environment probing, and
+GUI port actions remain outside the supported runtime subset.
 
 ## Runtime compatibility matrix
 
@@ -73,7 +77,8 @@ remain outside the supported runtime subset.
 
 These runs used Linux amd64 and rootless Podman (the separate host ran Debian 13
 and Podman 5.4.2). A dash indicates that the scenario was not exercised on that
-target. ARM64 runtime behavior remains unverified.
+target. A separate Linux Arm64 CI job exercises the loopback OpenSSH workflow
+for workspace creation, lifecycle hooks, sessions, forwarding, and cleanup.
 
 ## Project
 

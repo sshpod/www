@@ -1,49 +1,55 @@
 # CLI reference
 
 ```text
-sshpod [list]
-sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>]
+# Workspaces
+sshpod [list] [--output text|json]
+sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>]
+sshpod up <git-url> [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>]
 sshpod down <workspace> [--provider <name>]
-sshpod exec <workspace> [--provider <name>] -- <command>...
-sshpod ssh <workspace> [--provider <name>]
-sshpod status <workspace> [--provider <name>]
-sshpod delete <workspace> [--provider <name>]
-sshpod customizations <workspace> [--provider <name>] [--tool <name>]
-sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
 sshpod rebuild <workspace> [--provider <name>]
-sshpod provider list
+sshpod delete <workspace> [--provider <name>]
+sshpod status <workspace> [--provider <name>] [--output text|json]
+sshpod logs <workspace> [--provider <name>]
+
+# Sessions
+sshpod ssh <workspace> [--provider <name>] [--start] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+sshpod exec <workspace> [--provider <name>] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
+sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
+sshpod customizations <workspace> [--provider <name>] [--tool <name>]
+
+# Providers and diagnostics
+sshpod provider list [--output text|json]
 sshpod provider add <name> --type local [--podman <command>]
 sshpod provider add <name> --type ssh --host <ssh-config-host> [--podman <command>] [--ssh-arg <arg>]...
 sshpod provider delete <name>
-sshpod doctor
+sshpod doctor [--provider <name>] [--output text|json]
+sshpod check [--provider <name>] [--config <path>]
 ```
 
 The command surface is intentionally small. `sshpod` with no subcommand is
 equivalent to `sshpod list`; an unknown subcommand is an error. Pass `-h` for a
-short summary or `--help` for full help on any command.
+short summary or `--help` on any command for its options.
 
 Most workspace commands accept `--provider <NAME>`. When omitted, sshpod uses
 `defaultProvider` if it is among the eligible providers, automatically picks a
-sole candidate, or prompts on an interactive terminal (scripts must pass
-`--provider` when multiple candidates exist).
+sole candidate, or prompts on an interactive terminal. Scripts must pass
+`--provider` when several candidates exist. See [Providers](/providers).
 
-## `list`
+## Workspaces
+
+### `list`
 
 List configured workspaces and their status.
 
 ```sh
 sshpod list
-sshpod          # same thing
+sshpod                    # same thing
+sshpod list --output json # for scripts
 ```
 
-Output is a table with one row per workspace and per-provider states joined by
-commas:
-
-```text
-WORKSPACE | PROVIDERS     | STATUS
-----------+---------------+----------------------------------
-myproject | local,sandbox | running:local,not-created:sandbox
-```
+Interactive output is a table with one row per provider target, its state, and
+the configured source. Redirected output keeps a stable text format for scripts.
 
 | State | Meaning |
 | --- | --- |
@@ -53,36 +59,43 @@ myproject | local,sandbox | running:local,not-created:sandbox
 | `unreachable` | The provider could not be contacted (SSH exit 255). |
 | `error` | The provider answered, but the state could not be determined. |
 
-## `up`
+### `up`
 
 Create or start a workspace.
 
 ```sh
-sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>]
+sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>]
+sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>]
 ```
 
-| Flag | Meaning |
+| Argument / Flag | Meaning |
 | --- | --- |
-| `--provider <NAME>` | Provider target to use. Required when multiple candidates exist and stdin is not a TTY. |
-| `--config <PATH>` | Select a discovered `devcontainer.json` by workspace-relative path. Saved to the workspace target. |
-| `--repo <URL>` | Git repository URL to clone on an SSH provider. Defaults to the current checkout's `remote.origin.url` when omitted. |
+| `<WORKSPACE_OR_URL>` | A workspace name, or a Git URL to clone on an SSH provider. A URL supplies the workspace name from the repository basename. |
+| `--provider <NAME>` | Provider target to use. |
+| `--config <PATH>` | Select a discovered `devcontainer.json` by workspace-relative path. Saved with the target. |
+| `--repo <URL>` | Git repository to clone on an SSH provider. Defaults to the current checkout's `remote.origin.url`. |
+| `--name <WORKSPACE>` | Workspace name when the positional argument is a Git URL. Use it to create several targets from one repository. |
+| `--ref <REF>` | Branch, tag, or full commit ID for a new SSH checkout. Use `refs/heads/<branch>` or `refs/tags/<tag>` to disambiguate. |
 
 On a local provider, the first `up` binds the workspace name to the current
-directory. On an SSH provider, the first `up` clones `--repo` (or the local
-checkout's `remote.origin.url`) onto the remote host and discovers the Dev
-Container configuration there.
+directory and bind-mounts it. On an SSH provider, the first `up` clones the
+repository on the host, checks out the requested ref (or the default branch),
+and discovers the Dev Container configuration there. Later starts reuse that
+checkout and its edits.
 
-Repeated `up` reuses a running container, resumes any incomplete lifecycle
-hooks, and checks the container's creation fingerprint. If creation settings
-changed, `up` stops and preserves the existing container so you can either
-revert the change or run [`rebuild`](/cli#rebuild).
-
-```text
-Workspace "myproject" created and started on provider "local" (sshpod-myproject-local)
-Workspace "myproject" started on provider "local" (sshpod-myproject-local)
+```sh
+sshpod up myproject --provider local
+sshpod up git@github.com:example/infra.git --provider vm
+sshpod up git@github.com:example/infra.git --provider vm --name infra-review --ref feature/vault
 ```
 
-## `down`
+Repeated `up` reuses a running container, resumes any incomplete lifecycle hook
+or dotfiles installer, and checks the container's creation fingerprint. If the
+creation settings changed, `up` stops and keeps the existing container so you
+can revert the change or run [`rebuild`](#rebuild). Progress goes to stderr; see
+[Troubleshooting](/troubleshooting#progress-and-verbosity).
+
+### `down`
 
 Stop a workspace without deleting it.
 
@@ -90,146 +103,10 @@ Stop a workspace without deleting it.
 sshpod down <workspace> [--provider <name>]
 ```
 
-The container's writable layer, workspace checkout, and named volumes survive
-for the next `up`.
+The writable container layer, checkout, and named volumes survive for the next
+`up`. For a [Compose workspace](/compose), `down` stops the whole project.
 
-```text
-Workspace "myproject" stopped on provider "local" (sshpod-myproject-local)
-Workspace "myproject" was already stopped on provider "local" (sshpod-myproject-local)
-```
-
-## `exec`
-
-Run a command in a running workspace.
-
-```sh
-sshpod exec <workspace> [--provider <name>] -- <command>...
-```
-
-Runs the UTF-8 arguments after `--` directly inside the running container using
-its configured `workspaceFolder`, `remoteEnv`, and `remoteUser`. `exec` inherits
-stdin, stdout, and stderr and returns the command's exit status. Pipes carry
-binary data cleanly; when all three descriptors are terminals, sshpod allocates
-a PTY. Unlike `ssh`, `exec` does not run `postAttachCommand`.
-
-```sh
-sshpod exec myproject --provider local -- cargo test --offline
-```
-
-## `ssh`
-
-Open an interactive shell in a running workspace.
-
-```sh
-sshpod ssh <workspace> [--provider <name>]
-```
-
-Runs `postAttachCommand` (if configured), then opens a shell inside the running
-container, trying the container's executable `$SHELL`, then `bash`, then
-`/bin/sh`. Requires an existing, running, sshpod-managed container.
-
-## `status`
-
-Inspect a workspace target.
-
-```sh
-sshpod status <workspace> [--provider <name>]
-```
-
-Prints the resolved provider, container name, observed Podman state, source
-path or repository, saved `devcontainer.json` path (when selected), and whether
-setup hooks are incomplete:
-
-```text
-Workspace: myproject
-Provider: local
-Container: sshpod-myproject-local
-State: running
-Source: /home/me/projects/myproject
-Dev Container: .devcontainer/devcontainer.json
-```
-
-If an earlier `up` stopped on a failing lifecycle hook, `status` also prints:
-
-```text
-Setup: incomplete (run sshpod up to resume)
-```
-
-## `delete`
-
-Remove the workspace container and its local target binding, keeping the
-checkout and named volumes.
-
-```sh
-sshpod delete <workspace> [--provider <name>]
-```
-
-```text
-Deleted workspace "myproject" on provider "sandbox"
-```
-
-The container and its writable layer are removed. Bind-mounted files, the
-provider checkout, named volumes, and other provider targets for the same
-workspace are preserved. If the managed container is already missing on the
-provider, `delete` cleans up the remaining target binding.
-
-## `customizations`
-
-Print resolved project tool customizations as pretty-printed JSON.
-
-```sh
-sshpod customizations <workspace> [--provider <name>] [--tool <name>]
-```
-
-| Flag | Meaning |
-| --- | --- |
-| `--provider <NAME>` | Provider target to use. |
-| `--tool <NAME>` | Print only the named tool namespace (for example, `vscode`). Omit to print all namespaces. |
-
-Supported Dev Container variables (including `${devcontainerId}`) are resolved
-in the output. `customizations` does not invoke the tool and works even when the
-container is stopped.
-
-```sh
-sshpod customizations myproject --tool vscode
-```
-
-## `forward`
-
-Forward configured container TCP ports on local IPv4 loopback until interrupted
-with Ctrl-C.
-
-```sh
-sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
-```
-
-| Argument / Flag | Meaning |
-| --- | --- |
-| `[LOCAL:]REMOTE` | Optional explicit port mapping (for example, `18080:8080` or `8080`). Use `0:8080` to pick a free local port. Omit to forward the project's declared `forwardPorts`. |
-| `--provider <NAME>` | Provider target to use. |
-| `--close-wait <SECONDS>` | Allow `1`–`30` seconds for a reply after TCP half-close (`socat` only; default `2`). |
-
-Listening addresses are reported on stderr. Each foreground session allows up to
-64 bindings and 64 active streams. The container image must provide `socat` or
-BusyBox `nc`; each connection runs the relay inside the container as the
-session user, so services inside the container may bind only to loopback.
-
-- An **explicit mapping** requires the requested local port (unless `0` is given).
-- **Declared `forwardPorts`** fall back to a free local port on a conflict unless
-  `requireLocalPort` is `true` in `portsAttributes` / `otherPortsAttributes`.
-
-```sh
-# Forward container port 8080 to 127.0.0.1:18080
-sshpod forward myproject --provider sandbox 18080:8080
-
-# Forward all declared forwardPorts from devcontainer.json
-sshpod forward myproject --provider sandbox
-
-# Allow up to 10s for a reply after request EOF (socat)
-sshpod forward myproject --close-wait 10 18080:8080
-```
-
-## `rebuild`
+### `rebuild`
 
 Replace a managed container with one built from its selected configuration.
 
@@ -237,74 +114,245 @@ Replace a managed container with one built from its selected configuration.
 sshpod rebuild <workspace> [--provider <name>]
 ```
 
-`rebuild` always prepares the image again (including when only Dockerfile
-build-context files changed). It keeps the original container intact until the
+`rebuild` always prepares the image again, including when only Dockerfile
+build-context files changed. It keeps the original container until the
 replacement starts and finishes its creation and start hooks:
 
 - A failed build leaves the original container untouched.
 - A failed replacement restores the original container and its previous run state.
-- A successful replacement removes the old writable layer while preserving the
+- A successful replacement discards the old writable layer and keeps the
   checkout and named volumes.
-- If a rebuild is interrupted, rerun the same `sshpod rebuild` command to
-  recover — it either restores the original container or finishes cleaning up an
-  already committed replacement.
+- If a rebuild is interrupted, rerun the same command. It either restores the
+  original container or finishes cleaning up a committed replacement.
 
-## `provider`
+### `delete`
+
+Remove the workspace container and its target binding.
+
+```sh
+sshpod delete <workspace> [--provider <name>]
+```
+
+The writable container layer is discarded. Bind-mounted files, the provider
+checkout, named volumes, and the workspace's other targets are kept. If the
+container is already missing, `delete` clears the remaining binding.
+
+### `status`
+
+Inspect one workspace target.
+
+```sh
+sshpod status <workspace> [--provider <name>] [--output text|json]
+```
+
+Shows the provider, container, Podman state, checkout, Git ref, selected
+configuration, and any incomplete setup. When setup is pending, `status` prints
+the command that resumes it. If the SSH host is unreachable, the saved target
+details are still reported.
+
+### `logs`
+
+Read the latest provisioning log for a workspace target.
+
+```sh
+sshpod logs <workspace> [--provider <name>]
+```
+
+The log holds timestamped stages, hook outcomes, and failure summaries of the
+latest `up` or `rebuild`, including attempts that failed before the target was
+saved. It is stored locally, so it works while the SSH host is offline or after
+the workspace was deleted. See [Troubleshooting](/troubleshooting#provisioning-logs).
+
+## Sessions
+
+### `ssh`
+
+Open an interactive shell in a running workspace.
+
+```sh
+sshpod ssh <workspace> [--provider <name>] [--start] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--start` | Start or resume the configured target and finish pending setup before attaching. |
+| `--env <NAME[=VALUE]>` | Set a variable for this session, or inherit `NAME` from the client. Repeatable. |
+| `--env-file <PATH>` | Read literal `NAME=VALUE` lines from a local file. Repeatable. |
+
+sshpod tries the container's executable `$SHELL`, then Bash, then `/bin/sh`,
+and runs `postAttachCommand` before the shell. It uses the configured
+`workspaceFolder`, `remoteEnv`, and `remoteUser`.
+
+### `exec`
+
+Run a command in a running workspace.
+
+```sh
+sshpod exec <workspace> [--provider <name>] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+```
+
+Runs the UTF-8 arguments after `--` directly in the container. `exec` inherits
+stdin, stdout, and stderr and returns the command's exit status. Pipes carry
+binary data; when all three descriptors are terminals, sshpod allocates a PTY.
+Unlike `ssh`, `exec` does not run `postAttachCommand`.
+
+```sh
+sshpod exec myproject --provider local -- cargo test --offline
+sshpod exec myproject --provider vm --env APP_MODE=debug -- printenv APP_MODE
+```
+
+#### Session environment
+
+Values are passed without shell expansion. Later files override earlier files,
+and command-line assignments override files and the project's `remoteEnv`.
+Overrides apply only to that session and its attach hook; the saved
+configuration and container creation settings are unaffected. Env files use
+`NAME=VALUE` lines, blank lines, and `#` comments.
+
+### `forward`
+
+Forward container TCP ports on local IPv4 loopback until interrupted with Ctrl-C.
+
+```sh
+sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
+```
+
+| Argument / Flag | Meaning |
+| --- | --- |
+| `[LOCAL:]REMOTE` | Optional explicit mapping (`18080:8080` or `8080`). `0:8080` picks a free local port. Omit to forward the project's `forwardPorts`. |
+| `--close-wait <SECONDS>` | Allow `1`–`30` seconds for a reply after TCP half-close (`socat` only; default `2`). |
+
+The container image needs `socat` or BusyBox `nc`. Each connection runs the
+relay inside the container as the session user, so services may bind only to
+loopback. Listening addresses are printed on stderr. Each session allows up to
+64 bindings and 64 active streams.
+
+- An **explicit mapping** requires the requested local port (unless `0` is given).
+- **Declared `forwardPorts`** fall back to a free local port on a conflict unless
+  `requireLocalPort` is `true` in `portsAttributes` / `otherPortsAttributes`.
+
+```sh
+sshpod forward myproject --provider vm 18080:8080   # http://127.0.0.1:18080
+sshpod forward myproject --provider vm              # all declared forwardPorts
+sshpod forward myproject --close-wait 10 18080:8080
+```
+
+### `ssh-config`
+
+Print an OpenSSH `Host` entry that relays to an SSH server inside the workspace,
+for OpenSSH clients and editors with Remote SSH support.
+
+```sh
+sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--port <PORT>` | SSH server port inside the container (default `22`). |
+| `--user <USER>` | OpenSSH login user inside the workspace. |
+| `--check` | Verify that the relay receives an SSH identification line before printing. |
+| `--forward-agent` | Emit `ForwardAgent yes` instead of the default `ForwardAgent no`. |
+
+See [OpenSSH and editors](/openssh) for setup and agent forwarding.
+
+### `customizations`
+
+Print resolved project tool customizations as JSON.
+
+```sh
+sshpod customizations <workspace> [--provider <name>] [--tool <name>]
+```
+
+`--tool vscode` prints only that namespace; omit it to print all of them.
+Supported Dev Container variables, including `${devcontainerId}`, are resolved.
+The command does not invoke the tool and works while the container is stopped.
+
+## Providers and diagnostics
+
+### `provider`
 
 Manage local and SSH providers. A subcommand is required.
 
 ```sh
-sshpod provider list
-sshpod provider add <name> --type <local|ssh> [--host <h>] [--podman <cmd>] [--ssh-arg <arg>]...
+sshpod provider list [--output text|json]
+sshpod provider add <name> --type <local|ssh> [--host <host>] [--podman <command>] [--ssh-arg <arg>]...
 sshpod provider delete <name>
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--type <local\|ssh>` | Required. No other values are accepted. |
-| `--host <SSH_CONFIG_HOST>` | OpenSSH host, `user@host`, or `~/.ssh/config` alias. Required for an SSH provider; rejected for `local`. |
+| `--type <local\|ssh>` | Required. Run Podman on this machine or on an OpenSSH host. |
+| `--host <SSH_CONFIG_HOST>` | OpenSSH host, `user@host`, or `~/.ssh/config` alias. Required for `ssh`; rejected for `local`. |
 | `--podman <COMMAND>` | Podman-compatible executable or path. Defaults to `podman`. |
-| `--ssh-arg <ARG>` | OpenSSH argument to store; may be repeated. Leading hyphens are allowed (for example, `--ssh-arg=-i --ssh-arg=/path/to/identity`). Rejected for `local`. |
+| `--ssh-arg <ARG>` | OpenSSH argument to store; repeatable, leading hyphens allowed (`--ssh-arg=-i --ssh-arg=/path/to/key`). Rejected for `local`. |
 
-`provider list` aligns columns to the configured providers:
+`provider delete` removes the provider and its workspace target bindings. Its
+containers and source directories are left in place.
 
-```text
-NAME    | TYPE  | HOST    | PODMAN | DEFAULT
---------+-------+---------+--------+--------
-local   | local | -       | podman | yes
-sandbox | ssh   | sandbox | podman | -
-```
+### `doctor`
 
-```text
-Added provider "sandbox" to /home/me/.config/sshpod/config.yaml
-Deleted provider "sandbox"; existing containers and source directories were not deleted
-```
-
-See [Providers](/providers) for the details behind each field.
-
-## `doctor`
-
-Check that the local Podman CLI can run, and report its version.
+Check local Podman or a configured provider.
 
 ```sh
 sshpod doctor
+sshpod doctor --provider vm
+sshpod doctor --provider vm --output json
 ```
 
-```text
-Podman CLI: podman version 5.4.2
-Local executable check passed. Runtime and remote connectivity were not checked.
+Plain `doctor` reports the local Podman version. With `--provider`, it checks
+the configured Podman executable and runtime and, for SSH providers,
+non-interactive authentication, Git, and the utilities used for remote
+checkouts. Optional tools such as the Dev Container CLI appear as skipped. A
+failed required check returns a nonzero exit status.
+
+### `check`
+
+Check the current checkout's Dev Container settings without starting anything.
+
+```sh
+sshpod check
+sshpod check --config .devcontainer/rust/devcontainer.json
+sshpod check --provider vm
 ```
 
-This is a local check only. It does not contact SSH providers and does not verify
-a remote Podman.
+`check` runs the same static checks as `up`, reports all unsupported properties
+together, and lists checks that need the provider. With `--provider`, it also
+runs the provider readiness checks. It never clones, builds, or runs hooks.
+
+## JSON output
+
+`list`, `status`, `provider list`, and `doctor` accept `--output json` and print
+one JSON value to stdout; progress and errors stay on stderr.
+
+```sh
+sshpod list --output json | jq '.[] | .workspace'
+sshpod status demo --provider vm --output json | jq '{state, setup}'
+sshpod provider list --output json | jq '.[] | select(.type == "ssh")'
+sshpod doctor --provider vm --output json | jq '.checks[] | select(.status == "fail")'
+```
+
+- `list`: array of `{workspace, targets}`; each target has `provider`, `state`,
+  `source`, and `setup_pending`.
+- `status`: `workspace`, `provider`, `container`, `state`, `source`,
+  `devcontainer`, `git_ref`, `pending_hook`, and `setup` (`complete`,
+  `pending-hooks`, or `interrupted-rebuild`).
+- `provider list`: `name`, `type`, `host` (null for local), `podman`, `default`.
+- `doctor`: `podman_version`, or with `--provider`, `provider` and `checks`
+  (`check`, `status` as `pass`, `fail`, or `skip`, and `detail`).
+
+Git URL credentials, query strings, and fragments are removed from reported sources.
+
+## Environment variables
+
+| Variable | Effect |
+| --- | --- |
+| `SSHPOD_LOG_LEVEL` | Progress threshold: `emerg`, `alert`, `crit`, `error`, `warn`, `notice`, `info` (default), or `debug`. |
+| `NO_COLOR` | Print plain progress labels without color. |
+| `XDG_CONFIG_HOME` | Base directory of `sshpod/config.yaml` (falls back to `~/.config`). |
 
 ## Version
 
 ```sh
-sshpod -V          # sshpod 0.2.0
-sshpod --version   # sshpod 0.2.0 (b8111abe0 2026-12-08)
+sshpod -V          # package version
+sshpod --version   # also the nine-character source commit and date
 ```
-
-`sshpod -V` prints the package version. `sshpod --version` also includes the
-nine-character source Git commit and commit date in parentheses when built from
-Git (or the nine-character commit alone in packaged crates).

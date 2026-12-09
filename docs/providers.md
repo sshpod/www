@@ -109,9 +109,11 @@ sshpod up myproject --provider sandbox
 
 ## How a remote workspace is materialized
 
-On an SSH provider, pass `--repo <URL>` to `sshpod up` (or omit it inside a
-local Git checkout to use its `remote.origin.url`). sshpod clones the repository
-on the remote host into a predictable directory under
+On an SSH provider, pass a Git URL directly to `sshpod up <git-url> --provider sandbox`
+(optionally with `--name <workspace>` and `--ref <branch|tag|commit>`), use
+`--repo <URL>`, or omit the URL inside a local Git checkout to use its
+`remote.origin.url`. sshpod serializes clones with `flock`, `mktemp`, and
+`mv -nT` on the remote host into a predictable directory under
 `.local/share/sshpod/workspaces/`. If that directory already contains a Git
 checkout it is reused instead of cloned again.
 
@@ -136,6 +138,10 @@ mount an agent socket. A literal public `user.signingkey` continues to use the
 signer Git selects, including native `ssh-keygen -Y sign -U` when a matching
 agent is available.
 
+If a workspace runs an SSH server and needs access to your client SSH agent,
+opt in explicitly with `sshpod ssh-config --forward-agent`; see
+[OpenSSH and editors](/openssh#agent-forwarding).
+
 ## Failure modes
 
 Host and Podman commands on an SSH provider are executed through `ssh`, and two
@@ -147,4 +153,7 @@ failures are reported specifically:
 | Podman missing on that provider | The remote shell reported exit 127 or `podman: not found` |
 
 An unreachable provider also shows up as `unreachable` in
-[`sshpod list`](/cli#list) rather than failing the whole listing.
+[`sshpod list`](/cli#list) rather than failing the whole listing, while
+[`sshpod status`](/cli#status) and [`sshpod logs`](/cli#logs) continue to show
+saved target details offline. Run `sshpod doctor --provider <name>` to test
+connectivity and prerequisites directly; see [Troubleshooting](/troubleshooting).

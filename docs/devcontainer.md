@@ -9,6 +9,8 @@ The parser models the official base schema. Unknown top-level properties are
 preserved and reported as warnings for forward compatibility, while malformed
 known properties remain errors. Unsupported runtime properties fail clearly
 before container creation so you always know what sshpod did and did not act on.
+Run [`sshpod check`](/cli#check) inside a checkout to inspect compatibility
+before starting a workspace.
 
 ## Discovery
 
@@ -33,6 +35,7 @@ Strict JSONC (`//` and `/* ... */` comments) is accepted.
 | `name` | Used as the workspace label. |
 | `image` | Must provide `/bin/sh` and `sleep`. sshpod warns if the image carries a `devcontainer.metadata` label because it does not merge label-defined defaults, users, or hooks. |
 | `build` | Configuration-relative `dockerfile` and `context`, plus `args`, `target`, `cacheFrom` (untagged Buildah cache repositories populated with `podman build --layers --cache-to`), and validated `options` (`--add-host`, `--platform`, `--label`, `--network` `none`/`default`/`private`, `--no-cache`, `--pull`). |
+| `dockerComposeFile`, `service`, `runServices` | Single-file [Compose workspaces](/compose) on local and SSH Podman providers with a `podman compose` backend. |
 | `features`, `overrideFeatureInstallOrder` | Build-time OCI references and relative local Feature directories beneath `.devcontainer`. Requires `@devcontainers/cli` 0.92.0+ on the provider. Existing project lockfiles are enforced and kept byte-identical. |
 | `workspaceFolder` | Defaults to `/workspaces/<workspace>`. |
 | `workspaceMount` | String-form mount overriding the default bind of the source onto `workspaceFolder`. |
@@ -85,7 +88,8 @@ up to 16, waiting for all commands in the stage before advancing):
 - **Every `up`**: `initializeCommand` runs on the selected host in the workspace
   directory.
 - **New container**: `onCreateCommand` → `updateContentCommand` →
-  `postCreateCommand` → `postStartCommand`.
+  `postCreateCommand` → [personal dotfiles](/dotfiles) (if configured) →
+  `postStartCommand`.
 - **Restarting a stopped container**: `postStartCommand`.
 - **Interactive shell (`sshpod ssh`)**: `postAttachCommand` runs before the
   shell starts (`sshpod exec` runs the requested command directly without
@@ -117,7 +121,7 @@ namespace mode, and creation hooks.
 
 ## Outside the supported runtime subset
 
-- Docker Compose configurations (`dockerComposeFile`)
+- Multi-file Compose configurations, custom `container_name`, `include`, `extends`, Compose + Dev Container Features, and `overrideCommand: true` (see [Compose workspaces](/compose))
 - Feature-defined runtime metadata (mounts, capabilities, hooks, security options)
 - Generic `runArgs` beyond `--userns=keep-id`
 - `waitFor`, automatic UID updates (`updateRemoteUserUID`), and environment probing
@@ -125,9 +129,15 @@ namespace mode, and creation hooks.
   selectors, and automatic port elevation (`elevateIfNeeded`)
 - Secrets metadata and unknown extensions remain inert
 
-## What the container looks like
+## Workspace identity and labels
 
-sshpod creates the container directly with Podman:
+New workspace containers automatically receive four environment variables that
+take precedence over matching `containerEnv` entries: `SSHPOD=true`,
+`SSHPOD_WORKSPACE_ID` (workspace name), `SSHPOD_WORKSPACE_UID` (same stable
+value as `${devcontainerId}`), and `REMOTE_CONTAINERS=true`. See
+[Workspace identity](/troubleshooting#workspace-identity).
+
+sshpod creates standalone containers directly with Podman:
 
 ```sh
 podman create --name sshpod-<workspace>-<provider> \

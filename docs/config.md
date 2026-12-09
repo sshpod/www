@@ -22,11 +22,18 @@ create the directory when needed, serialize updates with an advisory
 over `config.yaml`. Both the directory and the file are created with private
 permissions (`0700` and `0600`).
 
+Provisioning logs for [`sshpod logs`](/cli#logs) are stored alongside the
+configuration under `logs/<workspace>/<provider>.log` (up to 16 KiB per target).
+
 ## Example
 
 ```yaml
 ---
 defaultProvider: local
+
+dotfiles:
+  repository: https://github.com/example/dotfiles.git
+  script: install.sh
 
 providers:
   local:
@@ -53,6 +60,15 @@ workspaces:
         source: git@github.com:example/myproject.git
         devcontainer: .devcontainer/rust/devcontainer.json
 ```
+
+## `dotfiles` and `targetOptions`
+
+Add a top-level `dotfiles` block (`repository`, plus optional `script`
+defaulting to `install.sh`) to bootstrap new workspaces from a personal dotfiles
+repository. Per-target overrides and extended target metadata (such as per-target
+`dotfiles`, `inheritDotfiles`, requested Git refs, and Compose project identity)
+are stored under `targetOptions.<workspace>.<provider>`. See
+[Personal dotfiles](/dotfiles).
 
 ## `providers`
 

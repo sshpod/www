@@ -63,27 +63,32 @@ that already works with `ssh sandbox` works here:
 
 ```sh
 sshpod provider add sandbox --type ssh --host sandbox
+sshpod doctor --provider sandbox
 
-sshpod up myproject --provider sandbox --repo https://github.com/your-org/your-project.git
+sshpod up https://github.com/your-org/myproject.git --provider sandbox
 sshpod status myproject --provider sandbox
 sshpod ssh myproject --provider sandbox
 ```
 
 On the first start, sshpod clones the repository on `sandbox` and discovers the
-Dev Container configuration there. The remote host needs read access to the
-repository; for private repositories, use an SSH URL or set up a Git credential
-helper on the provider. From a local Git clone, you can omit `--repo` to use its
-`remote.origin.url`.
+Dev Container configuration there. The URL basename supplies the workspace name;
+pass `--name <workspace>` to override it or `--ref <branch|tag|commit>` to pick
+a specific ref. The older `sshpod up myproject --provider sandbox --repo <url>`
+form uses the same clone path, and inside a local Git checkout you can omit the
+URL altogether to reuse `remote.origin.url`. The remote host needs read access
+to the repository; for private repositories, use an SSH URL or set up a Git
+credential helper on the provider.
 
-Later starts reuse the remote checkout and its local edits. Use Git inside the
-workspace to pull or push changes. SSH options, identities, proxy jumps, and
-hostnames remain in `~/.ssh/config`; sshpod invokes the system `ssh` command and
-does not implement or duplicate SSH configuration.
+Later starts reuse the remote checkout and its local edits. Use
+`sshpod ssh myproject --provider sandbox --start` to start a stopped target (or
+resume pending setup) and attach in one step. SSH options, identities, proxy
+jumps, and hostnames remain in `~/.ssh/config`; sshpod invokes the system `ssh`
+command and does not implement or duplicate SSH configuration.
 
 ::: info Remote source options
-Bootstrapping from a Git URL (`--repo` or a local checkout's `remote.origin.url`)
-is the standard SSH workflow. You can also point an SSH target at an existing
-absolute directory on the remote host — see
+Bootstrapping from a Git URL (positional URL, `--repo`, or a local checkout's
+`remote.origin.url`) is the standard SSH workflow. You can also point an SSH
+target at an existing absolute directory on the remote host — see
 [workspace targets](/config#workspaces).
 :::
 
@@ -135,5 +140,9 @@ runtime.
 
 - [Providers](/providers) — local and SSH targets, selection rules, and failure modes
 - [Dev Containers](/devcontainer) — supported `devcontainer.json` properties, Features, variables, and rebuilds
+- [Compose](/compose) — multi-container development services with `dockerComposeFile`
+- [OpenSSH & Editors](/openssh) — connecting OpenSSH clients, Remote SSH editors, and agent forwarding
+- [Dotfiles](/dotfiles) — bootstrapping personal dotfiles into new workspaces
 - [Configuration](/config) — the YAML file, its location, and its schema
-- [CLI](/cli) — every command, flag, and output format
+- [CLI](/cli) — every command, flag, and JSON output format
+- [Troubleshooting](/troubleshooting) — preflight `doctor` / `check`, provisioning `logs`, and progress verbosity

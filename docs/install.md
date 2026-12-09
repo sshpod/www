@@ -1,10 +1,11 @@
 # Install
 
-`sshpod` is a single static binary. Version `0.2.0` is available on
+`sshpod` is a single static binary. Version `0.3.0` is available on
 [crates.io](https://crates.io/crates/sshpod) and
 [GitHub Releases](https://github.com/sshpod/sshpod/releases). Install from
-source if you want the latest development-branch changes (such as
-`sshpod up --repo`).
+source on the development branch if you want unreleased features such as
+Compose workspaces, `check`, `logs`, `ssh-config`, personal dotfiles, and JSON
+output.
 
 ## Requirements
 
@@ -18,10 +19,11 @@ On the machine where containers run — your laptop for a `local` provider, the
 remote host for an `ssh` provider:
 
 - Podman, or another Podman-compatible CLI (configurable per provider)
-- Git, if the workspace source is cloned there
+- Git, if the workspace source is cloned there (plus `flock`, `mktemp`, and `mv -nT` for SSH checkouts)
+- A `podman compose` backend (optional — only needed for [Compose workspaces](/compose))
 - `@devcontainers/cli` 0.92.0 or newer (optional — only needed for projects that use Dev Container `features`; local Features also need Bash, GNU `tar`, coreutils, and findutils)
 
-Inside containers that use [`sshpod forward`](/cli#forward):
+Inside containers that use [`sshpod forward`](/cli#forward) or [`sshpod ssh-config`](/cli#ssh-config):
 
 - `socat` or BusyBox `nc`
 
@@ -84,7 +86,7 @@ sshpod --version
 sshpod doctor
 ```
 
-`sshpod -V` prints the package version (for example, `sshpod 0.2.0`).
+`sshpod -V` prints the package version (for example, `sshpod 0.3.0`).
 `sshpod --version` also includes the nine-character source Git commit and commit
 date in parentheses when built from Git (or the nine-character commit alone for
 packaged crates).
@@ -96,10 +98,12 @@ Podman CLI: podman version 5.4.2
 Local executable check passed. Runtime and remote connectivity were not checked.
 ```
 
-::: tip
-`doctor` only checks the local Podman executable. It does not connect to SSH
-providers or verify a remote Podman — a failing SSH provider surfaces on the next
-[`up`](/cli#up) or [`status`](/cli#status) instead.
+::: tip Checking a registered provider
+Once you add a provider, run `sshpod doctor --provider <name>` to verify its
+Podman runtime and (for SSH) non-interactive authentication, Git, and checkout
+tools. Run `sshpod check --provider <name>` inside a project checkout to verify
+Dev Container compatibility and provider readiness together. See
+[Troubleshooting](/troubleshooting).
 :::
 
 Next: [Quick Start](/quick-start).

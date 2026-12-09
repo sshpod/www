@@ -47,31 +47,13 @@ just test
 - `docs/.vitepress/config.mts` contains site config, nav, sidebar, and metadata.
 - `docs/.vitepress/theme/` contains the hero layout override and the palette.
 - `docs/install.md`, `docs/quick-start.md`, `docs/providers.md`, `docs/devcontainer.md`,
-  `docs/config.md`, `docs/cli.md`, and `docs/about.md` are the content.
-- `docs/public/` contains generated logo variants, favicons, the social card, and `CNAME`.
+  `docs/compose.md`, `docs/openssh.md`, `docs/dotfiles.md`, `docs/config.md`,
+  `docs/cli.md`, `docs/troubleshooting.md`, and `docs/about.md` are the content.
+- `docs/public/` contains the vector `logo.svg`, generated PNG/ICO favicons,
+  `social-card.svg` / `social-card.png`, and `up-flow*.svg` diagrams.
 - Mermaid diagrams come from `vitepress-plugin-mermaid`.
-- `assets/sshpod.png` is the original 1254x1254 artwork. Everything in `docs/public/`
-  is derived from it with ImageMagick; see [Regenerating the logo](#regenerating-the-logo).
-
-## Regenerating the logo
-
-The original has no alpha channel — its transparency checkerboard is baked into
-the pixels — so the published assets are keyed out and trimmed:
-
-```bash
-magick assets/sshpod.png -fuzz 12% -transparent '#D1D1D1' -fuzz 12% -transparent '#FEFEFE' \
-  -alpha extract -threshold 40% \
-  -define connected-components:area-threshold=20000 \
-  -define connected-components:mean-color=true -connected-components 8 \
-  -morphology Close Disk:2 /tmp/mask.png
-
-magick assets/sshpod.png /tmp/mask.png -alpha off -compose CopyOpacity -composite \
-  -trim +repage /tmp/logo-full.png
-```
-
-`/tmp/logo-full.png` is then resized to `docs/public/logo.png` (640px wide),
-`box.png` (256px), `favicon.png` / `apple-touch-icon.png` (180px), and
-`favicon.ico`, each quantized to 64 colors.
+- `assets/logo.svg` is the vector source artwork and `assets/sshpod.png` is the
+  1024×1024 square master PNG.
 
 ## Deployment
 

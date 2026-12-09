@@ -55,6 +55,9 @@ export default withMermaid(
           items: [
             { text: "Providers", link: "/providers" },
             { text: "Dev Containers", link: "/devcontainer" },
+            { text: "Compose", link: "/compose" },
+            { text: "OpenSSH & Editors", link: "/openssh" },
+            { text: "Dotfiles", link: "/dotfiles" },
             { text: "Configuration", link: "/config" }
           ]
         },
@@ -62,6 +65,7 @@ export default withMermaid(
           text: "Reference",
           items: [
             { text: "CLI", link: "/cli" },
+            { text: "Troubleshooting", link: "/troubleshooting" },
             { text: "About", link: "/about" }
           ]
         }

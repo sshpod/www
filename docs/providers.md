@@ -4,6 +4,9 @@ A provider is an execution target: where Podman runs. sshpod supports exactly tw
 kinds, `local` and `ssh`. Providers are stored in the
 [configuration file](/config) and referenced by name.
 
+<img class="d2-diagram d2-light" src="/architecture.svg" alt="sshpod architecture: single Rust CLI orchestrating local rootless Podman or remote Linux hosts over system OpenSSH, with TCP port forwarding" />
+<img class="d2-diagram d2-dark" src="/architecture-dark.svg" alt="sshpod architecture: single Rust CLI orchestrating local rootless Podman or remote Linux hosts over system OpenSSH, with TCP port forwarding" />
+
 ## Local providers
 
 ```sh

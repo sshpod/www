@@ -6,6 +6,10 @@ container running, first with local Podman and then on a remote host over SSH.
 You need `sshpod` on your machine ([install](/install)), Podman wherever the
 container should run, and Git plus OpenSSH for the remote workflow.
 
+::: tip Try it with the ready-to-run example workspace
+If you want a project to test immediately, use [`sshpod/test`](https://github.com/sshpod/test)—a ready-to-run Dev Container workspace that exercises rootless Podman, writable checkouts, lifecycle hooks, dotfiles, and an infrastructure toolchain (`mise`, Ansible, OpenTofu, `kubectl`, Helm, Vault, SOPS, Neovim). After `sshpod up`, verify it with `sshpod exec sshpod-test -- ./scripts/smoke`, or run `mise run env`, `mise run ansible:check`, and `mise run tofu:check` inside the container.
+:::
+
 ## Local workspace
 
 Register a local provider, clone or enter a project with a `devcontainer.json`,
@@ -132,6 +136,14 @@ container.
 
 <img class="d2-diagram d2-light" src="/up-flow.svg" alt="Flowchart of sshpod up from provider resolution and devcontainer.json discovery to container lifecycle hooks" />
 <img class="d2-diagram d2-dark" src="/up-flow-dark.svg" alt="Flowchart of sshpod up from provider resolution and devcontainer.json discovery to container lifecycle hooks" />
+
+In short, when you run `sshpod up`:
+
+1. **Resolves provider & source** — Uses your local checkout on `local`, or clones a Git URL on `ssh` (positional URL with optional `--name`/`--ref`, `--repo`, or local `origin`).
+2. **Discovers & parses `devcontainer.json`** — Follows the Dev Container spec search order, parses strict JSONC, validates properties, and resolves variables (`${localWorkspaceFolder}`, `${devcontainerId}`, `${localEnv:...}`, `${containerEnv:...}`).
+3. **Prepares the image, Features, or Compose stack** — Pulls an `image`, builds a `Dockerfile` (`args`, `target`, `cacheFrom`, validated `options`), builds OCI/local Dev Container `features` (via optional `@devcontainers/cli`), or launches a single-file `dockerComposeFile` stack.
+4. **Creates a fingerprinted container & runs hooks** — Records a SHA-256 fingerprint of creation settings and runs `initializeCommand` → `onCreateCommand` → `updateContentCommand` → `postCreateCommand` → personal `dotfiles` (if configured) → `postStartCommand` with checkpointed resumption if anything fails.
+5. **Gives you interactive access & diagnostics** — Attach via `sshpod ssh` (with `--start` and one-time `--env`/`--env-file` overrides), run commands via `sshpod exec`, relay OpenSSH/Remote SSH editors via `sshpod ssh-config`, forward loopback ports via `sshpod forward`, inspect readiness/logs via `doctor --provider` / `check` / `logs`, or run a transactional `sshpod rebuild` with automatic rollback on failure.
 
 sshpod owns the orchestration layer shown above; Podman remains the container
 runtime.

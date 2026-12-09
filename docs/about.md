@@ -22,22 +22,25 @@ follows that specification where practical instead of defining an sshpod-specifi
 workspace format. The long-term goal is for existing DevPod/devcontainer projects
 to migrate with little or no modification.
 
-## Requirements it makes of you
+## Key capabilities
+
+- **Persistent & resumable:** `down` preserves the container writable layer, checkout, and named volumes; `delete` removes only the container and target binding.
+- **Transactional rebuilds:** Detects creation-setting changes via SHA-256 fingerprinting and keeps the old container intact until the replacement succeeds.
+- **Preflight & automation:** `doctor --provider`, `check`, `logs`, and `--output json` for clean troubleshooting and scripting.
+- **OpenSSH, editors & forwarding:** `sshpod forward` for loopback TCP ports, plus `sshpod ssh-config` (with opt-in `--forward-agent`) for OpenSSH clients and Remote SSH editors.
+- **Personal dotfiles & hands-off Git:** Optional personal dotfiles installer; never copies private keys, rewrites Git config, or hijacks your SSH agent behind your back.
+
+## Scope
+
+| In scope | Deliberately out of scope |
+| --- | --- |
+| Local Linux Podman & existing Linux hosts over OpenSSH | VM/cloud provisioning, Kubernetes, Docker runtime |
+| `devcontainer.json` images, Dockerfiles, Features, single-file Compose & lifecycle hooks | Generic provider plugin ecosystems, multi-file Compose |
+| Workspace lifecycle, shells, `exec`, OpenSSH relay, TCP forwarding, preflight & recovery | IDE management, SSH reimplementation, agent orchestration |
 
 Remote hosts must already exist, be reachable through OpenSSH, and have Podman
 and Git installed as needed. sshpod manages the workspace and container
 lifecycle; it does not provision machines.
-
-## What it does not do
-
-- provision machines or manage cloud infrastructure
-- implement SSH, or duplicate `~/.ssh/config`
-- replace Podman
-- manage IDEs
-- orchestrate AI agents
-
-Kubernetes, Docker as a runtime, cloud providers, generic plugins, and the
-broader DevPod provider ecosystem are deliberately outside its scope.
 
 ## Direction
 
@@ -83,6 +86,9 @@ for workspace creation, lifecycle hooks, sessions, forwarding, and cleanup.
 ## Project
 
 - Source: [github.com/sshpod/sshpod](https://github.com/sshpod/sshpod)
+- Example workspace: [github.com/sshpod/test](https://github.com/sshpod/test)
+- Architecture guide: [docs/architecture.md](https://github.com/sshpod/sshpod/blob/main/docs/architecture.md)
+- Crates.io: [crates.io/crates/sshpod](https://crates.io/crates/sshpod)
 - Issues: [github.com/sshpod/sshpod/issues](https://github.com/sshpod/sshpod/issues)
 - Contributing: [CONTRIBUTING.md](https://github.com/sshpod/sshpod/blob/main/.github/CONTRIBUTING.md)
 - Security policy: [SECURITY.md](https://github.com/sshpod/sshpod/blob/main/.github/SECURITY.md)

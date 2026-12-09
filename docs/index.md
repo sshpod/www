@@ -5,7 +5,7 @@ hero:
   name: sshpod
   tagline: "Podman development workspaces, locally or over SSH."
   image:
-    src: /logo.png
+    src: /logo.svg
     alt: sshpod logo
   actions:
     - theme: brand

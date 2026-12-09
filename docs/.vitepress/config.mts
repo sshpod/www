@@ -35,7 +35,7 @@ export default withMermaid(
       ["meta", { name: "twitter:image", content: "https://www.sshpod.com/social-card.png" }]
     ],
     themeConfig: {
-      logo: "/box.png",
+      logo: "/logo.svg",
       search: { provider: "local" },
       nav: [
         { text: "Install", link: "/install" },

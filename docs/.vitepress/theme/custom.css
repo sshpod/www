@@ -98,8 +98,8 @@ html.dark .VPNav { background: #0b1220; }
 .VPButton.alt { border-color: #E3CFB3 !important; background: #ffffff !important; }
 html.dark .VPButton.alt { background: #0f1724 !important; border-color: #3A2E1E !important; }
 
-.VPFeature { border: 1px solid #EADCC6; background: var(--vp-c-bg-soft); }
-html.dark .VPFeature { border-color: #3A2E1E; background: var(--vp-c-bg-soft); }
+.VPFeatures .VPFeature { border: 1px solid #EADCC6; background: var(--vp-c-bg-soft); }
+html.dark .VPFeatures .VPFeature { border-color: #3A2E1E; background: var(--vp-c-bg-soft); }
 
 /* Mermaid diagrams render as inline SVG. The plugin forces mermaid's own
    "dark" theme in dark mode, so repaint both themes from the site palette
@@ -204,3 +204,152 @@ html.dark .vp-doc div[class*="language-"] {
 .d2-dark { display: none; }
 html.dark .d2-light { display: none; }
 html.dark .d2-dark { display: block; }
+
+/* Home page: full-width copy-paste quickstart panel & secondary feature row */
+.VPHome .vp-doc {
+  padding-top: 2rem;
+  padding-bottom: 3rem;
+}
+
+.home-quickstart {
+  border: 1px solid #EADCC6;
+  border-radius: 12px;
+  background: var(--vp-c-bg-soft);
+  padding: 1.5rem 1.75rem;
+  margin-bottom: 1.5rem;
+}
+html.dark .home-quickstart {
+  border-color: #3A2E1E;
+}
+
+.home-quickstart-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1rem;
+}
+.home-quickstart-header h2 {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+.home-quickstart-header p {
+  margin: 0.35rem 0 0 !important;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+.home-quickstart-links a,
+.home-quickstart-footer a {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--vp-c-brand-1);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.home-quickstart-links a:hover,
+.home-quickstart-footer a:hover {
+  text-decoration: underline;
+}
+
+.home-quickstart .vp-code-group {
+  margin: 0 !important;
+}
+.home-quickstart .vp-code-group .tabs {
+  background-color: #0b1220;
+  border: 1px solid rgba(11, 111, 209, 0.22);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.home-quickstart .vp-code-group .tabs label {
+  color: #94a3b8;
+}
+.home-quickstart .vp-code-group .tabs input:checked + label {
+  color: #f8fafc;
+}
+.home-quickstart .vp-code-group .blocks div[class*="language-"] {
+  margin: 0 !important;
+  border-radius: 0 0 8px 8px !important;
+}
+.home-quickstart div[class*="language-"] > button.copy {
+  opacity: 0.78;
+}
+.home-quickstart div[class*="language-"] > button.copy:hover {
+  opacity: 1;
+}
+.home-quickstart div[class*="language-"] > span.lang {
+  display: none;
+}
+
+.home-quickstart-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-top: 1rem;
+  font-size: 0.88rem;
+  color: var(--vp-c-text-2);
+}
+
+.home-more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.home-more-card {
+  display: block;
+  padding: 24px;
+  border: 1px solid #EADCC6;
+  border-radius: 12px;
+  background: var(--vp-c-bg-soft);
+  text-decoration: none !important;
+  transition: border-color 0.25s;
+}
+.home-more-card:hover {
+  border-color: var(--vp-c-brand-1);
+}
+html.dark .home-more-card {
+  border-color: #3A2E1E;
+}
+html.dark .home-more-card:hover {
+  border-color: var(--vp-c-brand-1);
+}
+.home-more-card h3 {
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--vp-c-text-1);
+}
+.home-more-card p {
+  margin: 0 !important;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--vp-c-text-2);
+}
+.home-more-card code {
+  white-space: nowrap;
+}
+
+@media (max-width: 959px) {
+  .home-more-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .home-quickstart {
+    padding: 1.15rem;
+  }
+  .home-more-grid {
+    grid-template-columns: 1fr;
+  }
+}

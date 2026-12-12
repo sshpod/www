@@ -232,9 +232,12 @@ new workspace name with `sshpod up --repo`.
 
 sshpod leaves host and container Git configuration under your control. It does
 not write signing settings, install a signing helper, copy private keys, or
-mount an agent socket. A literal public `user.signingkey` continues to use the
+mount your original agent socket. A literal public `user.signingkey` continues to use the
 signer Git selects, including native `ssh-keygen -Y sign -U` when a matching
 agent is available.
+
+For a standalone workspace, use the [filtered client agent](/openssh#client-agent-in-workspace-commands)
+to sign in `sshpod ssh` or `sshpod exec`.
 
 If a workspace runs an SSH server and needs access to your client SSH agent,
 opt in explicitly with `sshpod ssh-config --forward-agent`; see

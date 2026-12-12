@@ -4,6 +4,43 @@
 you want a regular OpenSSH client, or an editor with Remote SSH support, run an
 SSH server inside the workspace and let sshpod relay to it.
 
+## Client agent in workspace commands
+
+In a trusted standalone workspace, `sshpod ssh` and `sshpod exec` can use your
+client's SSH agent without an SSH server in the container. Enable the agent
+mount when creating the workspace, then request forwarding for each session:
+
+```sh
+sshpod up demo --forward-agent
+sshpod exec demo --forward-agent -- ssh-add -l
+sshpod ssh demo --forward-agent
+```
+
+If the container already exists without the mount, `rebuild --forward-agent`
+adds it and replaces the writable layer. Set `forwardAgent: true` in the
+[provider configuration](/config#providers) to enable the mount and forward
+sessions by default. Use `--no-forward-agent` to override that default.
+
+Only an explicit `--forward-agent` on `up`, `rebuild`, or `ssh --start` gives
+pending container startup hooks and the dotfiles installer a relay. On `ssh`,
+the provider default forwards to the shell. Pass `--forward-agent` to give
+`postAttachCommand` access too. Recovery sessions use the recorded mount and
+follow the same forwarding rules. Builds, host initialization, and source
+checkout do not receive the relay.
+
+Compose workspaces do not support this relay. Forwarding through an
+in-container SSH server uses the separate [OpenSSH host entry](#agent-forwarding).
+
+The client needs a responsive agent and a user-owned `XDG_RUNTIME_DIR` with
+mode `0700`. For an SSH provider, the host must run Linux, have a user-owned
+`/run/user/<uid>` with mode `0700`, provide Python 3, and allow remote Unix
+socket forwarding.
+
+The relay permits only listing keys and signing. Any process in the workspace
+can request signatures while a forwarded session is live, even if another
+session opted out. Destination constraints (`ssh-add -h`) do not restrict
+signing through the relay because it connects to the agent as a local client.
+
 ## Prepare the workspace
 
 Configure the server's login user, authorized keys, and persistent host keys in
@@ -82,6 +119,10 @@ comments, passed without shell expansion. Command-line values override files,
 and both override the project's `remoteEnv` for that session only. Later files
 override earlier files. The four [workspace identity variables](/troubleshooting#workspace-identity)
 always keep the container's values; overrides are ignored with a warning.
+
+Sessions and hooks without a relay unset `SSH_AUTH_SOCK`, including values
+from the image or `remoteEnv`. To use your own socket for a session, pass
+`--no-forward-agent` and set `SSH_AUTH_SOCK` with `--env` or `--env-file`.
 
 ## Environment transport
 

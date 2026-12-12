@@ -91,6 +91,35 @@ Existing Compose workspaces keep their earlier service name. Another target's
 container holding that name blocks startup. Project names remain `sshpod-`
 followed by 32 hexadecimal digits.
 
+## Features
+
+Declare `features` in `devcontainer.json` for an image-backed workspace
+service. In the merged Compose files, the selected service must have an
+`image` and omit both `build` and `platform`. Companion services keep their
+own images, builds, and pull policies.
+
+The provider needs the [Feature build prerequisites](/devcontainer#dev-container-features),
+including `setsid` and `mkfifo`. Generate the lockfile beside the selected
+configuration and commit it:
+
+```sh
+devcontainer upgrade --workspace-folder .
+```
+
+The frozen `devcontainer-lock.json` (named `.devcontainer-lock.json` beside a
+`.devcontainer.json`) must pin every direct and transitive OCI Feature by
+SHA-256 digest. Each must be published with the `dev.containers.metadata`
+manifest annotation. Local `./` Features are hashed and need no lockfile
+entry. The build uses `--frozen-lockfile` and fails if it would change the file.
+
+sshpod honors the workspace service's base image pull policy (`always`,
+`never`, or `missing`, the default). It installs the Features into a private
+local image and applies that image with `pull_policy: never` only to the
+workspace service. Feature `containerEnv` is baked into that image. Runtime
+requests such as capabilities, mounts, and hooks are rejected even with
+provider approval. On restart, sshpod reuses the verified image without
+rebuilding. It checks the container image before running any container hook.
+
 ## Changes and limits
 
 sshpod detects drift in the resolved Compose model, including values read from
@@ -103,8 +132,8 @@ compatible. Multi-file workspaces use a newer fingerprint that older releases
 cannot load; delete those targets with this release before downgrading.
 
 Use Compose `volumes` for extra mounts and Compose service ports for publishing.
-Custom `container_name`, `include`, `extends`, multi-document YAML, Dev Container
-Features, `overrideCommand: true`, Dev Container `mounts`, `appPort`, `runArgs`,
+Custom `container_name`, `include`, `extends`, multi-document YAML,
+`overrideCommand: true`, Dev Container `mounts`, `appPort`, `runArgs`,
 and top-level init, capability, or security requests are not supported.
 Automatic user mapping, default-mount SELinux relabeling, subdirectory targets,
 and recovery sessions are not applied to Compose.

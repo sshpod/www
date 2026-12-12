@@ -36,7 +36,7 @@ Strict JSONC (`//` and `/* ... */` comments) is accepted.
 | `image` | With the default `overrideCommand: true`, must provide `/bin/sh` and `sleep`. Image metadata can supply the session `remoteUser`. |
 | `build` | Configuration-relative `dockerfile` and `context`, plus `args`, `target`, `cacheFrom` (untagged Buildah cache repositories populated with `podman build --layers --cache-to`), and validated `options` (`--add-host`, `--platform`, `--label`, `--network` `none`/`default`/`private`, `--no-cache`, `--pull`). |
 | `dockerComposeFile`, `service`, `runServices` | One or more files for [Compose workspaces](/compose) on local and SSH Podman providers with a `podman compose` backend. |
-| `features`, `overrideFeatureInstallOrder` | Build-time OCI references and relative local Feature directories beneath `.devcontainer`. Requires `@devcontainers/cli` 0.92.0+ on the provider. Existing project lockfiles are enforced and kept byte-identical. |
+| `features`, `overrideFeatureInstallOrder` | Build-time OCI references and relative local Feature directories beneath `.devcontainer`. Requires `@devcontainers/cli` 0.92.0+ on the provider. Existing project lockfiles are enforced and kept byte-identical. [Compose Features](/compose#features) require a frozen lockfile. |
 | `workspaceFolder` | Defaults to `/workspaces/<workspace>`. |
 | `workspaceMount` | String-form mount overriding the default bind of the source onto `workspaceFolder`. |
 | `mounts` | String-form and object-form bind and named-volume mounts. |
@@ -58,6 +58,7 @@ Strict JSONC (`//` and `/* ... */` comments) is accepted.
 
 For projects using `features`, install stable Dev Container CLI `0.92.0` or
 later on the provider (for example, `npm install --global @devcontainers/cli@0.92.0`).
+The provider also needs `setsid` and `mkfifo` for Feature builds.
 Local Feature directories beneath `.devcontainer` additionally require Bash, GNU
 `tar`, coreutils, and findutils, and must contain only regular files and
 directories.
@@ -65,6 +66,11 @@ directories.
 - Feature installers run as `root` during the image build. Review Features and
   their dependencies before starting a project. Feature options can appear in
   generated image layers and build caches.
+
+For an image-backed Compose service, see [Compose Features](/compose#features)
+for lockfile, metadata, and runtime restrictions. For standalone image and
+Dockerfile workspaces:
+
 - Feature `init`, `capAdd`, and `securityOpt` requests merge with the project's
   settings. `init` is enabled if either requests it (a project `false` cannot
   cancel a Feature's `true`); capabilities and security options form canonical
@@ -389,7 +395,7 @@ options, published ports, command override, and creation hooks.
 
 ## Outside the supported runtime subset
 
-- Compose custom `container_name`, `include`, `extends`, Dev Container Features,
+- Compose custom `container_name`, `include`, `extends`,
   and `overrideCommand: true` (see [Compose workspaces](/compose))
 - Feature runtime properties beyond `init`, `capAdd`, and `securityOpt`
 - `runArgs` outside the supported options below

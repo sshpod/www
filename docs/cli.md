@@ -3,18 +3,18 @@
 ```text
 # Workspaces
 sshpod [list] [--output text|json]
-sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
-sshpod up <git-url> [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
+sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>] [--subdir <path>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
+sshpod up <git-url> [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>] [--subdir <path>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
 sshpod down <workspace> [--provider <name>]
-sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]...
+sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
 sshpod delete <workspace> [--provider <name>]
 sshpod status <workspace> [--provider <name>] [--output text|json]
 sshpod logs <workspace> [--provider <name>]
 sshpod pull <workspace> [--provider <name>]
 
 # Sessions
-sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--env <NAME[=VALUE]>]... [--env-file <path>]...
-sshpod exec <workspace> [--provider <name>] [--recover] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
 sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
@@ -67,8 +67,8 @@ the configured source. Redirected output keeps a stable text format for scripts.
 Create or start a workspace.
 
 ```sh
-sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
-sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
+sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>] [--subdir <path>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
+sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>] [--subdir <path>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
 ```
 
 | Argument / Flag | Meaning |
@@ -81,6 +81,7 @@ sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>]
 | `--ref <REF>` | Branch, tag, full commit ID, or published `refs/` name such as `refs/pull/123/head` for a new SSH checkout. Defaults to the remote default branch. |
 | `--subdir <PATH>` | Checkout-relative workspace root of a new SSH Git checkout, such as `services/api`. Defaults to the checkout root; fixed once saved. |
 | `--allow <SETTING>` | Approve one runtime setting for this invocation. Repeatable; requires explicit `--provider`. Never saved. |
+| `--forward-agent`, `--no-forward-agent` | Override the provider's agent setting. Explicit forwarding enables the mount for a new standalone container and grants pending startup hooks and dotfiles access to the agent. |
 
 On a local provider, the first `up` binds the workspace name to the current
 directory and bind-mounts it. On an SSH provider, the first `up` clones the
@@ -118,11 +119,12 @@ The writable container layer, checkout, and named volumes survive for the next
 Replace a managed container with one built from its selected configuration.
 
 ```sh
-sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]...
+sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
 ```
 
 Repeat `--allow <SETTING>` to combine one-run grants with the provider's
 [approval list](/config#runtime-approvals); an explicit `--provider` is required.
+Use `rebuild --forward-agent` to add the agent mount to an existing standalone workspace.
 Compose uses `delete` followed by `up` to apply changes.
 
 `rebuild` always prepares the image again, including when only Dockerfile
@@ -160,6 +162,8 @@ Shows the provider, container, Podman state, checkout, Git ref, selected
 configuration, subdirectory, session user and mapping, observed runtime settings,
 requested and observed published ports, and any incomplete setup. Running
 containers also report start time, estimated uptime, and health when available.
+The JSON field `agent_mount` reports whether the recorded agent directory is
+mounted, or `null` when unavailable. A live session is not required.
 When setup is pending, `status` prints the command that resumes it. If the SSH
 host is unreachable, the saved target
 details are still reported.
@@ -207,11 +211,12 @@ active before removing that empty lock directory.
 Open an interactive shell in a running workspace.
 
 ```sh
-sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]...
 ```
 
 | Flag | Meaning |
 | --- | --- |
+| `--forward-agent`, `--no-forward-agent` | Override the provider's session forwarding default. Explicit forwarding also enables the agent for the attach hook and, with `--start`, pending startup hooks and dotfiles. |
 | `--start` | Start or resume the configured target and finish pending setup before attaching. |
 | `--env <NAME[=VALUE]>` | Set a variable for this session, or inherit `NAME` from the client. Repeatable. |
 | `--env-file <PATH>` | Read literal `NAME=VALUE` lines from a local file. Repeatable. |
@@ -229,7 +234,7 @@ complete.
 Run a command in a running workspace.
 
 ```sh
-sshpod exec <workspace> [--provider <name>] [--recover] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 ```
 
 Runs the UTF-8 arguments after `--` directly in the container. `exec` inherits
@@ -237,7 +242,9 @@ stdin, stdout, and stderr and returns the command's exit status. Pipes carry
 binary data; when stdin and stdout are terminals, sshpod allocates a PTY even if
 stderr is redirected. Unlike `ssh`, `exec` does not run `postAttachCommand`.
 `--env`, `--env-file`,
-and `--recover` have the same meanings as for `ssh`. SSH provider `exec` does
+and `--recover` have the same meanings as for `ssh`. Use `--forward-agent`
+or `--no-forward-agent` to override the provider setting for this command.
+See [client agent forwarding](/openssh#client-agent-in-workspace-commands). SSH provider `exec` does
 not apply probed environment values; see [session behavior](/openssh#user-environment-probe).
 
 ```sh

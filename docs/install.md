@@ -4,8 +4,9 @@
 [crates.io](https://crates.io/crates/sshpod) and
 [GitHub Releases](https://github.com/sshpod/sshpod/releases). Install from
 source for the behavior documented here: the `sandbox` branch at commit
-`fa5b603`. This includes unreleased runtime approvals, multi-file Compose,
-Feature runtime settings, recovery sessions, and SSH checkout subdirectories.
+`eedfd66`. This includes unreleased workspace agent forwarding, Compose
+Features, runtime approvals, multi-file Compose, Feature runtime settings,
+recovery sessions, and SSH checkout subdirectories.
 
 ## Requirements
 
@@ -23,7 +24,7 @@ remote host for an `ssh` provider:
 - Coreutils `timeout` and `head` for configuration reads on SSH providers
 - Podman 4.3 or newer for automatic rootless user mapping, with effective subordinate UID and GID ranges
 - A `podman compose` backend (optional — only needed for [Compose workspaces](/compose))
-- `@devcontainers/cli` 0.92.0 or newer (optional — only needed for projects that use Dev Container `features`; local Features also need Bash, GNU `tar`, coreutils, and findutils)
+- `@devcontainers/cli` 0.92.0 or newer, `setsid`, and `mkfifo` (optional — only needed for projects that use Dev Container `features`; local Features also need Bash, GNU `tar`, coreutils, and findutils)
 
 Inside containers that use [`sshpod forward`](/cli#forward) or [`sshpod ssh-config`](/cli#ssh-config):
 
@@ -43,7 +44,7 @@ cargo install sshpod --locked
 ```sh
 git clone --branch sandbox https://github.com/sshpod/sshpod.git
 cd sshpod
-git checkout fa5b603
+git checkout eedfd66
 cargo install --path . --locked
 ```
 

@@ -27,6 +27,9 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | An init-enabled container cannot be created | If Podman reports a missing init binary, install catatonit or correct `init_path` on the provider. Do not mount over `/run`. |
 | `overrideCommand: false` exits during startup | Keep the image process running and use the provider log command named by the error. |
 | A Compose project changed | Run `delete` then `up` with the same name, provider, and source to keep volumes. See [Compose](/compose). |
+| A Compose Feature is missing from the lockfile | Run `devcontainer upgrade --workspace-folder .`, review and commit the lockfile, then retry `up`. Include transitive OCI dependencies. |
+| A locked Feature lacks `dev.containers.metadata` | Pin a version published with the manifest annotation, or use the Feature in a standalone image or Dockerfile workspace. See [Compose Features](/compose#features). |
+| The agent works in the shell but a hook cannot sign | Pass `--forward-agent` to the command that runs the hook. The provider default enables [session forwarding](/openssh#client-agent-in-workspace-commands) only. |
 
 ## Provider readiness
 

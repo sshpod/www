@@ -124,6 +124,33 @@ Sessions and hooks without a relay unset `SSH_AUTH_SOCK`, including values
 from the image or `remoteEnv`. To use your own socket for a session, pass
 `--no-forward-agent` and set `SSH_AUTH_SOCK` with `--env` or `--env-file`.
 
+## Git identity for `ssh` and `exec`
+
+Commits made in a workspace need `user.name` and `user.email`. If the image,
+a hook, or your dotfiles do not configure them, pass `--git-identity` to supply
+the values from your client's global Git configuration for one session:
+
+```sh
+sshpod ssh demo --git-identity
+sshpod ssh demo --start --git-identity
+sshpod exec demo --git-identity -- git commit -m "Update docs"
+```
+
+sshpod reads both keys on the client, including includes, from `/` with system
+settings excluded. At session start, after any attach hook, it checks as the
+session user in the workspace folder which keys the workspace already
+configures. A configured key wins, even an empty one. Only missing keys enter
+the session command through `GIT_CONFIG_COUNT`; they then apply for the rest of
+that session, including in other repositories and after later configuration
+edits. Hooks, builds, editor connections, and sshd sessions receive no identity.
+
+sshpod never writes Git configuration files and never configures signing. The
+values reach the provider: local sessions use a private environment file, while
+SSH providers see them in process arguments, and verbose `sshArgs` such as `-v`
+may print them. Client values must be valid UTF-8 without control characters.
+A session that already sets `GIT_CONFIG_COUNT` or `GIT_CONFIG_PARAMETERS` fails
+instead of merging; set the identity in the container or omit the flag.
+
 ## Environment transport
 
 Container creation, lifecycle hooks, dotfiles installation, attach hooks, and

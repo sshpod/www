@@ -4,8 +4,8 @@
 [crates.io](https://crates.io/crates/sshpod) and
 [GitHub Releases](https://github.com/sshpod/sshpod/releases). Install from
 source for the behavior documented here: the `sandbox` branch at commit
-`eedfd66`. This includes unreleased workspace agent forwarding, Compose
-Features, runtime approvals, multi-file Compose, Feature runtime settings,
+`02bd4e6`. This includes unreleased Git identity for sessions, workspace agent
+forwarding, Compose Features, runtime approvals, multi-file Compose, Feature runtime settings,
 recovery sessions, and SSH checkout subdirectories.
 
 ## Requirements
@@ -44,7 +44,7 @@ cargo install sshpod --locked
 ```sh
 git clone --branch sandbox https://github.com/sshpod/sshpod.git
 cd sshpod
-git checkout eedfd66
+git checkout 02bd4e6
 cargo install --path . --locked
 ```
 

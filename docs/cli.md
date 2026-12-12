@@ -13,8 +13,8 @@ sshpod logs <workspace> [--provider <name>]
 sshpod pull <workspace> [--provider <name>]
 
 # Sessions
-sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]...
-sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
 sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
@@ -211,12 +211,13 @@ active before removing that empty lock directory.
 Open an interactive shell in a running workspace.
 
 ```sh
-sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]...
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--forward-agent`, `--no-forward-agent` | Override the provider's session forwarding default. Explicit forwarding also enables the agent for the attach hook and, with `--start`, pending startup hooks and dotfiles. |
+| `--git-identity` | Supply the client's `user.name` and `user.email` for this session when the workspace does not configure them. See [Git identity](/openssh#git-identity-for-ssh-and-exec). |
 | `--start` | Start or resume the configured target and finish pending setup before attaching. |
 | `--env <NAME[=VALUE]>` | Set a variable for this session, or inherit `NAME` from the client. Repeatable. |
 | `--env-file <PATH>` | Read literal `NAME=VALUE` lines from a local file. Repeatable. |
@@ -234,14 +235,14 @@ complete.
 Run a command in a running workspace.
 
 ```sh
-sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 ```
 
 Runs the UTF-8 arguments after `--` directly in the container. `exec` inherits
 stdin, stdout, and stderr and returns the command's exit status. Pipes carry
 binary data; when stdin and stdout are terminals, sshpod allocates a PTY even if
 stderr is redirected. Unlike `ssh`, `exec` does not run `postAttachCommand`.
-`--env`, `--env-file`,
+`--env`, `--env-file`, `--git-identity`,
 and `--recover` have the same meanings as for `ssh`. Use `--forward-agent`
 or `--no-forward-agent` to override the provider setting for this command.
 See [client agent forwarding](/openssh#client-agent-in-workspace-commands). SSH provider `exec` does

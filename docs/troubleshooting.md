@@ -29,6 +29,7 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | A Compose project changed | Run `delete` then `up` with the same name, provider, and source to keep volumes. See [Compose](/compose). |
 | A Compose Feature is missing from the lockfile | Run `devcontainer upgrade --workspace-folder .`, review and commit the lockfile, then retry `up`. Include transitive OCI dependencies. |
 | A locked Feature lacks `dev.containers.metadata` | Pin a version published with the manifest annotation, or use the Feature in a standalone image or Dockerfile workspace. See [Compose Features](/compose#features). |
+| Commits in a workspace have no author | Configure `user.name` and `user.email` in the image or dotfiles, or pass [`--git-identity`](/openssh#git-identity-for-ssh-and-exec) to `ssh` or `exec`. |
 | The agent works in the shell but a hook cannot sign | Pass `--forward-agent` to the command that runs the hook. The provider default enables [session forwarding](/openssh#client-agent-in-workspace-commands) only. |
 
 ## Provider readiness

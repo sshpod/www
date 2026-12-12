@@ -29,12 +29,27 @@ ssh demo.vm.sshpod
 Use the same alias in your editor. The entry calls sshpod by its absolute path,
 so editors work even when their `PATH` differs from your shell's. Regenerate it
 if you move the binary or an upgrade removes the referenced executable.
+Regenerate entries for targets with dots or underscores in their names, and
+always use the alias printed by the current command.
 
 `--check` verifies that the running workspace's relay receives an SSH
 identification line before printing the entry. It uses non-interactive SSH on
 providers, stops after 30 seconds, and does not authenticate as the container
 user. Authentication and host-key verification are done by your OpenSSH client
 and the container's SSH server.
+
+## Relay networking
+
+The relay requires an observed separate container network namespace.
+`ssh-config --check` and the relay reject host networking, namespace-path joins,
+container or pod joins, and unavailable network observations before connecting.
+Named Compose networks remain usable. With host networking, use direct service
+access or a separately configured SSH tunnel. Ordinary `sshpod ssh` and
+`sshpod exec` still work through Podman exec.
+
+`--port` only selects the destination inside the container; it does not start an
+SSH server or publish a port. An unchecked `ssh-config` can print an entry for
+a host-network container, but that entry cannot relay to it.
 
 ## Agent forwarding
 
@@ -64,4 +79,97 @@ sshpod ssh demo --provider vm --env TERM --env-file ./local.env
 `--env NAME` inherits the value from your client, which keeps secrets out of
 shell history. Env files use literal `NAME=VALUE` lines with blank lines and `#`
 comments, passed without shell expansion. Command-line values override files,
-and both override the project's `remoteEnv` for that session only.
+and both override the project's `remoteEnv` for that session only. Later files
+override earlier files. The four [workspace identity variables](/troubleshooting#workspace-identity)
+always keep the container's values; overrides are ignored with a warning.
+
+## Environment transport
+
+Container creation, lifecycle hooks, dotfiles installation, attach hooks, and
+local `ssh` / `exec` pass environment values in a private `--env-file`, keeping
+them out of Podman's process arguments and process environment. Locally the
+file is unlinked before execution and read through an inherited descriptor;
+custom Podman wrappers must preserve that descriptor. Over SSH a fixed wrapper
+receives the file on stdin and removes its private temporary directory on exit.
+Without a controlling terminal, these calls require non-interactive SSH access.
+
+SSH provider sessions still pass `remoteEnv` and session overrides as process
+arguments because the session owns stdin. Multi-line values, values over
+32 KiB, and lines beyond Podman's 64 KiB limit also remain arguments on either
+provider, with a warning naming the variable. Build arguments and Feature
+options keep their existing handling. `--env NAME` avoids putting a value in
+shell history, but does not eliminate these process-argument exceptions.
+
+## User environment probe
+
+`userEnvProbe` loads environment changes from the session user's container
+startup files. It defaults to `loginInteractiveShell`; explicit `null` is invalid.
+
+| Mode | Shell flags |
+| --- | --- |
+| `loginInteractiveShell` | `-l -i` |
+| `loginShell` | `-l` |
+| `interactiveShell` | `-i` |
+| `none` | No probe |
+
+Startup probes run before the first container hook that launches a command,
+and again after dotfiles installation. The result is reused for that operation,
+never cached between commands. Local `ssh` and `exec` probe per session.
+`check` reports the effective mode and whether it was explicit or defaulted,
+but never runs the probe. Image metadata does not supply `userEnvProbe`.
+
+For hooks and local sessions, precedence is container environment, then probed
+variables, then `remoteEnv`, then `--env-file` and `--env`. `remoteEnv: null`
+removes a variable. Probes overlay variables; a startup file's `unset` does not
+remove a container variable. Workspace identity values remain protected.
+
+On SSH providers, `ssh` probes only for an attach hook that launches a command
+(or reuses a startup probe with `--start`). The shell itself starts in the
+selected mode, so its profile assignments happen after `remoteEnv` and session
+overrides and may replace them. After a failed default-mode probe it starts
+without those flags. SSH `exec` neither probes nor applies probe values; an
+explicit mode other than `none` warns. For a command that needs startup files:
+
+```sh
+sshpod exec demo --provider vm -- sh -lc 'command -v git'
+```
+
+The image needs `/bin/sh`, `id`, and `env -0`. Probing has a 30-second deadline
+and a 1 MiB output limit. Startup files must work without input or a terminal.
+An explicit mode makes probe failure fatal and leaves hooks pending; the
+default mode warns and continues without the captured environment. Set `none`
+to disable it. Probe output and values never appear in diagnostics or logs.
+Values that cannot use private-file transport are dropped rather than placed
+in arguments. Changing the probe mode needs no rebuild.
+
+## Recovery sessions
+
+If the selected Dev Container configuration can be read but no longer parses
+or validates, use `--recover` to enter the still-running container and repair it:
+
+```sh
+sshpod ssh demo --provider vm --recover
+sshpod exec demo --provider vm --recover -- vi .devcontainer/devcontainer.json
+```
+
+Recovery uses the workspace folder and numeric session user recorded at
+creation by [automatic user mapping](/devcontainer#users-and-image-metadata).
+It skips `remoteUser`, `remoteEnv`, `userEnvProbe`, and `postAttachCommand`.
+`--env` and `--env-file` still work, except protected workspace variables. The
+container environment remains, including values ordinary `remoteEnv: null`
+would remove. The shell starts without login or interactive mode flags.
+
+With a valid configuration the flag changes nothing. Missing, unreadable,
+ambiguous, or oversized configurations, variable-read failures, and transport
+failures still fail. Both providers enforce a 1 MiB configuration limit. SSH
+reads need `timeout` and `head` on the provider and have a 30-second client
+deadline, including authentication.
+
+Recovery is refused for Compose, missing or invalid recorded folder/user
+metadata, or containers without a trustworthy automatic identity. This includes
+rootful providers, root session users, `updateRemoteUserUID: false`, explicit
+`--userns`, and older containers without the record. It never guesses a user.
+Repair the configuration on the provider if recovery is unavailable.
+`--recover` cannot be combined with `ssh --start`, and an interrupted rebuild
+must be recovered with `rebuild` first. A failed configuration load is recorded
+in [`sshpod logs`](/cli#logs).

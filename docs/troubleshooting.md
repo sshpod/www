@@ -18,9 +18,14 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | A lifecycle hook or dotfiles installer failed | Fix the cause, then run `up` again (or `ssh --start`) to resume at the pending step. |
 | `up` reports changed creation settings | Restore the previous settings, or run [`rebuild`](/cli#rebuild) to apply them. |
 | A rebuild was interrupted | Run the same `rebuild` command again; it restores or finishes the replacement. |
-| `provider "vm" is unreachable` | `ssh` exited 255: check the host, network, or credentials with `doctor --provider vm`. |
+| `provider "vm" is unreachable` | `ssh` exited 255: check the host, network, and SSH authentication with `doctor --provider vm`. |
 | Podman missing on a provider | Install Podman there, or point the provider at another executable with `--podman`. |
 | A project uses unsupported settings | Run `check` to list every blocker at once. |
+| A runtime setting requires approval | Add the named provider `allow` entry, or use `up` / `rebuild --allow` with an explicit provider. See [approvals](/config#runtime-approvals). |
+| An edited configuration no longer parses or validates | Try [`ssh --recover` or `exec --recover`](/openssh#recovery-sessions) in the running container. |
+| A target is busy | Let its active lifecycle operation finish, then retry; other targets can run concurrently. |
+| An init-enabled container cannot be created | If Podman reports a missing init binary, install catatonit or correct `init_path` on the provider. Do not mount over `/run`. |
+| `overrideCommand: false` exits during startup | Keep the image process running and use the provider log command named by the error. |
 | A Compose project changed | Run `delete` then `up` with the same name, provider, and source to keep volumes. See [Compose](/compose). |
 
 ## Provider readiness
@@ -28,9 +33,34 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 `doctor --provider <name>` checks the configured Podman executable and runtime.
 For SSH providers it also checks non-interactive authentication against an
 already trusted host key, Git, and the utilities used for remote checkouts
-(`flock`, `mktemp`, `mv -nT`). Optional tools, such as the Dev Container CLI,
+(`flock`, `mktemp`, `mv -nT`). Configuration reads also require coreutils
+`timeout` and `head`; submodule initialization uses `xargs -0`, `sed`, and `cut`.
+Optional tools, such as the Dev Container CLI,
 appear as skipped. A failed required check returns a nonzero exit status, so
-the command works in scripts and CI.
+the command works in scripts and CI. Advisory `warn` results do not change the
+exit status.
+
+| Runtime check | Result |
+| --- | --- |
+| Rootless | Pass for rootless Podman; warn for rootful or unknown mode |
+| Subordinate UIDs / GIDs | Pass when each effective mapping has a range larger than one ID; fail for rootless mode without one; warn if unknown; skip for rootful mode |
+| SELinux | Pass for enforcing or disabled; warn for permissive or an unknown enabled mode |
+
+For missing subordinate ranges, arrange entries in `/etc/subuid` and
+`/etc/subgid`, install `newuidmap` / `newgidmap`, and run `podman system migrate`.
+The check reads Podman's effective mappings, not just those files. A passing
+range does not guarantee every requested `keep-id` mapping fits.
+
+Enforcing SELinux needs no extra option for the default standalone workspace
+mount: it already uses shared relabeling. Explicit mounts remain the project's
+responsibility; see [workspace mounts](/devcontainer#workspace-mounts).
+An older engine can pass readiness while reporting runtime details as unknown.
+For a remote Podman engine, an enabled SELinux mode remains unknown.
+
+The report also inventories CPU, memory, and available storage; unknown facts
+are not passes. On SSH providers, disabled login lingering produces an advisory
+when the system reports it, since logout policy may stop rootless containers.
+These runtime checks also appear in `check --provider`.
 
 If a probe times out during a Podman runtime or Compose check, that check is
 reported as skipped with an incomplete inspection, and completed checks are kept.
@@ -42,7 +72,16 @@ the same static checks as `up`. It reports unsupported properties together and
 lists checks that require the provider, such as image metadata, Compose service
 resolution, Feature installation, or variable substitution. With `--provider`,
 it also runs the readiness checks and looks for the Compose backend or Dev
-Container CLI when the project needs them.
+Container CLI when the project needs them. It never clones, builds, or runs hooks.
+
+`check` lists `Requires approval` or `Approved by provider` for runtime requests.
+For local Features it validates the manifest and reports requested runtime
+settings; OCI Feature runtime metadata stays unresolved until a build. It also
+reports the effective `userEnvProbe`, accepted `waitFor` behavior, requested
+`appPort` mappings, and the required `--subdir` when run from a subdirectory of a
+local clone with an SSH provider selected. `hostRequirements` shortfalls or unknown facts are warnings and
+do not fail the check. Compose service settings remain outside runtime approval
+coverage, which the report explicitly notes.
 
 ```sh
 sshpod check

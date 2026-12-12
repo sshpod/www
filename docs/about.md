@@ -20,11 +20,14 @@ The primary compatibility target is the upstream
 [Dev Container specification](https://containers.dev/implementors/spec/). sshpod
 follows that specification where practical instead of defining an sshpod-specific
 workspace format. The long-term goal is for existing DevPod/devcontainer projects
-to migrate with little or no modification.
+to migrate with little or no modification. Supported runtime settings and their
+limits are documented in [Dev Containers](/devcontainer).
 
 ## Key capabilities
 
-- **Persistent & resumable:** `down` preserves the container writable layer, checkout, and named volumes; `delete` removes only the container and target binding.
+- **Persistent & resumable:** Client disconnection leaves workspaces running. `down` preserves the container writable layer, checkout, and named volumes; `delete` removes the container and target binding.
+- **Runtime approvals:** Provider or one-run grants authorize supported host-impacting settings, including Feature requests.
+- **Git workspaces:** Select branches, tags, commits, request refs, or workspace subdirectories; initialize submodules and explicitly fast-forward with `pull`.
 - **Transactional rebuilds:** Detects creation-setting changes via SHA-256 fingerprinting and keeps the old container intact until the replacement succeeds.
 - **Preflight & automation:** `doctor --provider`, `check`, `logs`, and `--output json` for clean troubleshooting and scripting.
 - **OpenSSH, editors & forwarding:** `sshpod forward` for loopback TCP ports, plus `sshpod ssh-config` (with opt-in `--forward-agent`) for OpenSSH clients and Remote SSH editors.
@@ -35,7 +38,7 @@ to migrate with little or no modification.
 | In scope | Deliberately out of scope |
 | --- | --- |
 | Local Linux Podman & existing Linux hosts over OpenSSH | VM/cloud provisioning, Kubernetes, Docker runtime |
-| `devcontainer.json` images, Dockerfiles, Features, single-file Compose & lifecycle hooks | Generic provider plugin ecosystems, multi-file Compose |
+| `devcontainer.json` images, Dockerfiles, Features, multi-file Compose & lifecycle hooks | Generic provider plugin ecosystems, unrestricted runtime arguments |
 | Workspace lifecycle, shells, `exec`, OpenSSH relay, TCP forwarding, preflight & recovery | IDE management, SSH reimplementation, agent orchestration |
 
 Remote hosts must already exist, be reachable through OpenSSH, and have Podman
@@ -53,16 +56,19 @@ and session management.
 
 `sshpod` is experimental before 1.0, so APIs, configuration, and behavior may
 still change. It supports persistent, interactive workspaces on local and SSH
-Podman providers — including image, Dockerfile, and single-file
-[Compose](/compose) workspaces, build-time Features, lifecycle hooks, personal
-[dotfiles](/dotfiles), `exec`/`ssh` (with `--start` and one-time `--env` /
-`--env-file` overrides), [OpenSSH and editor access](/openssh) via `ssh-config`,
-foreground TCP port forwarding, safe rebuilds with rollback, preflight
-`doctor --provider` / `check` diagnostics, provisioning `logs`, resolved tool
-`customizations`, `--output json`, and Git-bootstrapped remote workspaces with
-positional URLs and `--ref`. Feature-defined runtime metadata, multi-file
-Compose, unrestricted `runArgs`, automatic UID updates, environment probing, and
-GUI port actions remain outside the supported runtime subset.
+Podman providers — including image, Dockerfile, and multi-file
+[Compose](/compose) workspaces, supported Feature runtime requests, concurrent
+lifecycle commands, and personal [dotfiles](/dotfiles). Standalone containers
+support automatic rootless user mapping, SELinux workspace relabeling,
+read-only binds, image command preservation, and provider-loopback publishing.
+
+Sessions support environment overrides, user environment probing, and
+[recovery access](/openssh#recovery-sessions) for invalid configurations.
+[Git workspaces](/providers#how-a-remote-workspace-is-materialized) support
+request refs, recursive submodules, subdirectories, and explicit `pull`.
+Preflight, status, logs, and JSON output expose runtime and setup state.
+Feature mounts and hooks, unrestricted `runArgs`, image account UID rewriting,
+and GUI port actions remain outside the supported subset.
 
 ## Runtime compatibility matrix
 

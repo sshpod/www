@@ -1,7 +1,7 @@
 # Configuration
 
 sshpod keeps its own state in a single YAML file: the providers you have defined,
-and the workspace targets bound to them. Nothing else.
+workspace targets, runtime approvals, and personal dotfiles settings.
 
 ## Location
 
@@ -32,7 +32,7 @@ configuration under `logs/<workspace>/<provider>.log` (up to 16 KiB per target).
 defaultProvider: local
 
 dotfiles:
-  repository: https://github.com/example/dotfiles.git
+  repository: https://example.com/dotfiles.git
   script: install.sh
 
 providers:
@@ -41,23 +41,23 @@ providers:
 
   sandbox:
     type: ssh
-    host: sandbox
+    host: my-server
 
   infra-vm:
     type: ssh
-    host: build-host
+    host: my-server
     podman: podman
     sshArgs:
-      - -J
-      - bastion
+      - -o
+      - ConnectTimeout=20
 
 workspaces:
   myproject:
     targets:
       local:
-        source: /home/me/projects/myproject
+        source: /srv/src/project
       sandbox:
-        source: git@github.com:example/myproject.git
+        source: https://example.com/project.git
         devcontainer: .devcontainer/rust/devcontainer.json
 ```
 
@@ -66,7 +66,8 @@ workspaces:
 Add a top-level `dotfiles` block (`repository`, plus optional `script`
 defaulting to `install.sh`) to bootstrap new workspaces from a personal dotfiles
 repository. Per-target overrides and extended target metadata (such as per-target
-`dotfiles`, `inheritDotfiles`, requested Git refs, and Compose project identity)
+`dotfiles`, `inheritDotfiles`, requested Git refs, `subdir` / `physicalSubdir`,
+recorded resource names, and Compose project identity)
 are stored under `targetOptions.<workspace>.<provider>`. See
 [Personal dotfiles](/dotfiles).
 
@@ -80,10 +81,100 @@ A map of provider name to definition. Only `local` and `ssh` types exist.
 | `host` | `ssh` | — | OpenSSH host, `user@host`, or `~/.ssh/config` alias. Required for `ssh`. |
 | `podman` | both | `podman` | Podman-compatible executable or path used on that provider. |
 | `sshArgs` | `ssh` | `[]` | Extra connection arguments passed to the system `ssh` command. |
+| `allow` | both | `[]` | Provider-wide runtime approvals; see below. |
 
 Because `podman` and `sshArgs` have defaults, a minimal provider needs only
 `type` (plus `host` for SSH). `defaultProvider`, custom `podman` paths, and
 `sshArgs` all take effect during workspace operations.
+
+## Runtime approvals
+
+Provider `allow` lists authorize host-impacting settings for every workspace on
+that provider, including Git URL checkouts. Approval comes from the client's
+configuration or a one-run CLI grant, never from the repository, image,
+Feature, or saved workspace checkpoint.
+
+```yaml
+providers:
+  local:
+    type: local
+    allow: ["cap-add:NET_RAW", selinux-label-disable]
+  vm:
+    type: ssh
+    host: my-server
+    allow: [host-network]
+```
+
+| Entry | Authorizes |
+| --- | --- |
+| `cap-add:<CAPABILITY>` | One explicit Linux capability addition, such as `cap-add:NET_RAW` |
+| `host-network` | Literal `--network=host` |
+| `selinux-label-disable` | `label=disable` security option |
+| `seccomp-unconfined` | `seccomp=unconfined` security option |
+| `apparmor-unconfined` | `apparmor=unconfined` security option |
+| `raw-run-args` | Only the [vetted raw options](/devcontainer#vetted-raw-runargs) |
+
+Fixed entries are case-sensitive. Capability names accept either ASCII case
+and one optional `CAP_` prefix, then normalize to uppercase without it.
+Duplicates collapse. Unknown entries, whitespace, comma lists, wildcards,
+Unicode, and entries over 64 bytes are rejected.
+
+For a temporary grant, repeat `--allow` on `up` or `rebuild`, always with an
+explicit `--provider`:
+
+```sh
+sshpod up demo --provider local --allow cap-add:NET_RAW --allow selinux-label-disable
+sshpod rebuild demo --provider vm --allow host-network
+```
+
+The command combines temporary and provider grants. Temporary grants expire
+with the command and are never saved. `ssh --start` uses provider grants only.
+`pull` also checks current provider grants, including recorded Feature requests,
+and has no `--allow` flag.
+
+Creating or replacing a standalone container is refused without the required
+grants. Project settings are checked before host initialization, image builds,
+or rebuild journaling. Feature requests are checked after the Feature build
+and before user mapping or container changes; their installers have already
+run. Existing containers can resume without renewed approval. Revocation does
+not alter them until rebuild, and interrupted rebuild rollback and cleanup can
+restore existing state without new approval. Grants do not enter fingerprints.
+
+`init`, supported `keep-id` modes, and `no-new-privileges` need no approval.
+Privileged execution and capability additions `ALL` and `SYS_ADMIN` are always
+refused. A `raw-run-args` grant never authorizes other elevated settings.
+Rootless capability additions remain constrained by the user namespace;
+approval does not promise that the workload will succeed.
+
+This policy does not cover Compose service settings, repository bind mounts,
+`initializeCommand`, Feature installers, or clone-time Git behavior. Review
+those inputs before use. Host initialization runs as the provider account; on
+a local provider it can also modify the client's configuration. Compose
+`runArgs` and top-level `capAdd` / `securityOpt` remain unsupported, even though
+Compose files can configure their own service settings.
+
+::: warning Upgrade note
+Host-impacting settings now require approval. Existing provider configurations
+that use them must add the corresponding `allow:` entries before creating or
+rebuilding workspaces. A temporary `--allow` works only for that `up` or
+`rebuild`; persistent workflows such as `ssh --start` and `pull` use the provider
+list. Older releases reject provider definitions containing `allow`.
+:::
+
+## Concurrent lifecycle commands
+
+`up`, `rebuild`, `down`, `delete`, and `ssh --start` can operate on different
+workspace/provider targets at the same time, including on one provider. Each
+holds its own target lock for the operation. A second lifecycle command for the
+same target fails immediately with a busy message. `provider delete` also
+fails while an operation is using one of its targets.
+
+Each configuration write reloads the file and changes only its own target,
+waiting at most five seconds for the short configuration lock. Builds, Git,
+prompts, and hooks do not hold that lock. If a rebuild cannot write its journal
+after changing containers, it preserves them; rerun `rebuild` to recover.
+Locks are released when the process exits. The private `locks` directory beside
+`config.yaml` retains its lock files; do not delete them to resolve contention.
 
 ## `workspaces`
 
@@ -123,7 +214,7 @@ ignored. Configuration is also rejected when:
 
 The format intentionally carries none of DevPod's contexts, initialization
 metadata, plugin options, credential-injection settings, agent paths, ports, or
-inactivity state. sshpod stores only its own providers and workspace target
-state; everything about the container itself comes from
+inactivity state. sshpod stores only its own providers, workspace target state,
+approvals, and dotfiles preferences; everything about the container itself comes from
 [`devcontainer.json`](/devcontainer), and everything about SSH comes from
 `~/.ssh/config`.

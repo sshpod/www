@@ -1,6 +1,6 @@
 # Dev Containers
 
-sshpod reads the same `devcontainer.json` that other Dev Container tools read.
+sshpod discovers and reads the project's `devcontainer.json`.
 The [Dev Container specification](https://containers.dev/implementors/spec/) is
 the compatibility target: sshpod follows it where practical instead of defining
 an sshpod-specific workspace format.
@@ -33,16 +33,22 @@ Strict JSONC (`//` and `/* ... */` comments) is accepted.
 | Property | Notes |
 | --- | --- |
 | `name` | Used as the workspace label. |
-| `image` | Must provide `/bin/sh` and `sleep`. sshpod warns if the image carries a `devcontainer.metadata` label because it does not merge label-defined defaults, users, or hooks. |
+| `image` | With the default `overrideCommand: true`, must provide `/bin/sh` and `sleep`. Image metadata can supply the session `remoteUser`. |
 | `build` | Configuration-relative `dockerfile` and `context`, plus `args`, `target`, `cacheFrom` (untagged Buildah cache repositories populated with `podman build --layers --cache-to`), and validated `options` (`--add-host`, `--platform`, `--label`, `--network` `none`/`default`/`private`, `--no-cache`, `--pull`). |
-| `dockerComposeFile`, `service`, `runServices` | Single-file [Compose workspaces](/compose) on local and SSH Podman providers with a `podman compose` backend. |
+| `dockerComposeFile`, `service`, `runServices` | One or more files for [Compose workspaces](/compose) on local and SSH Podman providers with a `podman compose` backend. |
 | `features`, `overrideFeatureInstallOrder` | Build-time OCI references and relative local Feature directories beneath `.devcontainer`. Requires `@devcontainers/cli` 0.92.0+ on the provider. Existing project lockfiles are enforced and kept byte-identical. |
 | `workspaceFolder` | Defaults to `/workspaces/<workspace>`. |
 | `workspaceMount` | String-form mount overriding the default bind of the source onto `workspaceFolder`. |
 | `mounts` | String-form and object-form bind and named-volume mounts. |
-| `runArgs` | Rootless user namespace mapping via `--userns=keep-id` or `--userns=keep-id:uid=…,gid=…`. |
-| `containerEnv`, `remoteEnv` | `containerEnv` applies at container creation; `remoteEnv` applies to sessions and container hooks (a `null` value unsets an inherited variable). |
-| `containerUser`, `remoteUser` | `containerUser` applies at creation; `remoteUser` applies to sessions and container hooks. |
+| `runArgs`, `init`, `capAdd`, `securityOpt` | Validated runtime settings; host-impacting settings require [approval](/config#runtime-approvals). See [runtime options](#runtime-options). |
+| `containerEnv`, `remoteEnv` | `containerEnv` applies at container creation; `remoteEnv` applies to sessions and container hooks (a `null` value unsets an inherited variable). See [environment transport](/openssh#environment-transport). |
+| `containerUser`, `remoteUser`, `updateRemoteUserUID` | Process and session users, with automatic rootless mapping. See [users and image metadata](#users-and-image-metadata). |
+| `userEnvProbe` | Defaults to `loginInteractiveShell`; see [session environment](/openssh#user-environment-probe). |
+| `overrideCommand` | Defaults to `true` for image/Dockerfile workspaces; `false` retains the image command. |
+| `appPort` | Publish TCP ports on the provider loopback; see [published ports](#published-ports). |
+| `waitFor` | All valid values accepted; startup still waits through `postStartCommand`. |
+| `hostRequirements` | Advisory CPU, memory, storage, and GPU requirements. |
+| `shutdownAction` | Explicit `none` is supported; client disconnection leaves the workspace running. |
 | `forwardPorts`, `portsAttributes`, `otherPortsAttributes` | Used by [`sshpod forward`](/cli#forward) to bind local IPv4 loopback TCP listeners on request. |
 | `customizations` | Exposed with resolved variables via [`sshpod customizations`](/cli#customizations). |
 | `initializeCommand` | Runs on the selected host on each `up`, in the workspace directory. |
@@ -57,13 +63,259 @@ Local Feature directories beneath `.devcontainer` additionally require Bash, GNU
 directories.
 
 - Feature installers run as `root` during the image build. Review Features and
-  their dependencies before starting a project, and keep credentials out of
-  Feature options (which can appear in generated image layers and build caches).
-- Image-baked tools and environment variables work. If Feature metadata requests
-  additional runtime behavior (such as a mount, capability, or lifecycle hook),
-  sshpod reports the unsupported property before creating the container.
+  their dependencies before starting a project. Feature options can appear in
+  generated image layers and build caches.
+- Feature `init`, `capAdd`, and `securityOpt` requests merge with the project's
+  settings. `init` is enabled if either requests it (a project `false` cannot
+  cancel a Feature's `true`); capabilities and security options form canonical
+  unions. The merged request needs the same [approvals](/config#runtime-approvals).
+- sshpod checks Feature requests after the build, before user mapping or any
+  workspace container change. Installers have already run at this point.
+  Features cannot grant approval or select raw `runArgs`.
+- Feature mounts, entrypoints, lifecycle hooks, `privileged: true`, and other
+  runtime properties remain unsupported. Dependencies introduced through
+  `dependsOn` must also be explicitly declared by the project.
+- Local Feature manifests are checked as JSONC before building, including
+  properties such as `waitFor` and `initializeCommand` that the builder omits
+  from metadata. `check` reports their requests; OCI Feature metadata remains
+  unresolved until the build. Omitted OCI metadata is not applied.
+- Built metadata must preserve the base-image entries followed by one entry
+  per declared Feature in installation order (and optionally a final project
+  entry). Missing, repeated, or undeclared Features, repeated keys, labels over
+  64 KiB, or more than 128 entries are refused. Applied settings are recorded
+  on the container and reported on resume; existing Feature containers need
+  a rebuild to acquire newly supported settings.
 - The Feature builder stages configuration in a private directory under `/tmp`
   (`sshpod-feature.??????????`) and cleans it up on completion or signal.
+
+## Runtime options
+
+These options apply to image and Dockerfile workspaces. Compose service
+settings belong in the Compose files. Run `sshpod check --provider local` to
+see validation errors and approval requirements before starting.
+
+| Setting | Accepted forms and behavior |
+| --- | --- |
+| Init | `"init": true` or one bare `"--init"` in `runArgs`; both together emit one flag. `init: false` conflicts with `--init`. Valued or repeated flags are rejected. No approval needed. |
+| User namespace | One `--userns=keep-id` or `--userns=keep-id:uid=N,gid=N`, also split as `"--userns", "keep-id"`. IDs are unsigned 32-bit decimal values. No approval needed. |
+| Capabilities | `"capAdd": ["NET_RAW"]`, `--cap-add=NET_RAW`, or split `--cap-add`, `NET_RAW`. Case and one `CAP_` prefix normalize; property and flag values merge and deduplicate. Every explicit addition needs `cap-add:<NAME>`, even a default capability. |
+| Security options | `securityOpt` or joined/split `--security-opt`; exact tokens are listed below. Property and flag values merge and deduplicate. |
+| Host network | One literal `--network=host` or split `--network`, `host`; requires `host-network`. Other modes, variables, duplicates, and `--net` are rejected. |
+
+| Security token | Required approval |
+| --- | --- |
+| `label=disable` | `selinux-label-disable` |
+| `seccomp=unconfined` | `seccomp-unconfined` |
+| `apparmor=unconfined` | `apparmor-unconfined` |
+| `no-new-privileges` | None; may prevent setuid or file-capability based operations |
+
+```json
+{
+  "image": "alpine",
+  "init": true,
+  "capAdd": ["NET_RAW"],
+  "securityOpt": ["no-new-privileges"]
+}
+```
+
+```sh
+sshpod up demo --provider local --allow cap-add:NET_RAW
+```
+
+Capability and security values must be literal individual tokens. Variables,
+comma lists, unknown capabilities, and security profile paths are rejected.
+Privileged execution and additions of `ALL` or `SYS_ADMIN` are always refused,
+even with a grant. Every `--privileged` argument is rejected, including
+`--privileged=false`; the property `"privileged": false` requests nothing.
+
+Host networking shares the provider's network and loopback; broad binds can
+expose services on its interfaces. It cannot be combined with nonempty
+`forwardPorts` or `appPort`. Forwarding and OpenSSH relays also refuse observed
+host or joined namespaces. Ordinary `ssh` and `exec` remain available.
+
+Namespace values may use provider variables; option names cannot. A legacy
+single variable-only `runArgs` element may resolve only to a complete
+`--userns=keep-id` argument, optionally with UID/GID settings. Invalid arguments
+are reported with their original zero-based index before host initialization.
+
+### Vetted raw runArgs
+
+`raw-run-args` approval permits only this additional list. Each entry must be
+one `--name=value` element. Values may use project variables, but names are
+literal. Detached values, short forms, and positional arguments are rejected.
+
+| Option | Value |
+| --- | --- |
+| `--shm-size` | Positive integer size, at most `64g` |
+| `--memory`, `--memory-reservation` | Integer size from `6m` through `1024g` |
+| `--cpus` | Greater than zero, at most `1024`, up to three fractional digits; digits required on both sides of a decimal point |
+| `--pids-limit` | Integer from `1` through `4194304` |
+| `--ulimit` | `nofile=soft:hard` or `nproc=soft:hard`, with `1 <= soft <= hard <= 1048576` |
+| `--hostname` | RFC 1123 name, at most 253 characters; labels of 1–63 ASCII letters, digits, or hyphens, without leading/trailing hyphens |
+
+Sizes are integer bytes or use a case-insensitive `b`, `k`, `m`, or `g` suffix
+in powers of 1024. Each option may occur once, except two `--ulimit` entries
+with distinct limit types. For example:
+
+```json
+{
+  "image": "alpine",
+  "runArgs": ["--shm-size=1g", "--cpus=2.5", "--ulimit=nofile=1024:65536"]
+}
+```
+
+```sh
+sshpod up demo --provider local --allow raw-run-args
+```
+
+Values are visible in diagnostics and inspection. Exact spelling and order
+enter the creation fingerprint. `status` records option names only; effects
+are not fully observed. Podman and host limits may still reject valid requests.
+
+Unlisted options remain refused, including raw publishing flags, devices,
+mounts, environment files, labels, users, entrypoints, and container names.
+`raw-run-args` grants no capability, security relaxation, or host network access;
+those require their own grants. It never enables privileged execution.
+
+## Workspace mounts
+
+The default image/Dockerfile bind mounts the canonical provider checkout at
+`workspaceFolder`, with `relabel=shared` (`z`). This lets SELinux-enforcing
+providers read the checkout and permits sharing it between containers with
+access to the mount. Podman skips relabeling when SELinux is disabled.
+
+Relabeling recursively changes host labels and can take time for large
+checkouts. Delete, rebuild, and rollback do not restore the previous labels.
+When SELinux is enabled, sshpod rejects home roots, their ancestors,
+protected top-level directories, and system trees before creating that mount.
+Use a project subdirectory such as `~/src/project`. The guard follows provider
+symlinks after `initializeCommand`; it does not isolate host hooks or prevent
+concurrent path replacement.
+
+Explicit `workspaceMount`, additional `mounts`, and Compose mounts do not get
+automatic relabeling. Their label options remain your responsibility.
+`label=disable` disables label separation for the entire container; it does
+not bypass the default mount's shared relabeling or source guard.
+
+Existing containers with the exact older default-mount fingerprint can resume.
+On SELinux providers, sshpod warns and recommends `rebuild` to acquire the
+relabeling fix. Other creation changes still report drift.
+
+### Read-only bind mounts
+
+Bind objects accept the lowercase boolean `readonly` extension:
+
+```json
+{
+  "image": "alpine",
+  "mounts": [
+    {
+      "source": "${localWorkspaceFolder}/settings",
+      "target": "/opt/settings",
+      "type": "bind",
+      "readonly": true
+    }
+  ]
+}
+```
+
+`false` and omission keep the bind writable. Volume objects reject `readonly`,
+even `false`; unknown object options are errors. The string equivalent is
+`type=bind,source=${localWorkspaceFolder}/settings,target=/opt/settings,readonly`.
+The object extension is outside the upstream schema. Changing access mode
+requires `rebuild` for a fingerprinted container. Explicit binds receive no
+SELinux options automatically.
+
+## Users and image metadata
+
+A project's `remoteUser` selects the session and hook user. When omitted,
+standalone workspaces use the image's recorded `remoteUser` from
+`devcontainer.metadata`. The last applicable non-Feature entry wins. Other
+base-image metadata properties are not merged into the project. Compose and
+Feature `remoteUser` defaults are not applied. Existing containers retain
+their earlier behavior until rebuilt; `status` reports the user and its source.
+
+For new rootless image/Dockerfile containers, sshpod automatically maps a
+non-root session user's UID/GID to the provider account through
+`keep-id:uid=N,gid=N`, while preserving the image or configured process user.
+The session selector is, in order: project `remoteUser`, image metadata
+`remoteUser`, `containerUser`, image user, then root. Named accounts are resolved
+from the prepared image. Automatic mapping needs Podman 4.3 or newer.
+
+This maps IDs through the user namespace without rewriting image accounts.
+Set `"updateRemoteUserUID": false` or an explicit `--userns` to opt out.
+Root sessions, rootful providers, and Compose do not get automatic mapping.
+Rebuild existing containers to opt in. sshpod records both process and session
+IDs and reuses the numeric session identity; changing the effective selector
+requires a rebuild. `status` compares the recorded mapping with the observed
+namespace and reports mismatches or unavailable observations.
+
+## Keeping the image command
+
+Image and Dockerfile workspaces default to `overrideCommand: true`, replacing
+the image command with a waiting shell. Set `false` to retain ENTRYPOINT and
+CMD. The image must keep running and handle shutdown; `init` can add child
+reaping and signal forwarding. Shell-form hooks and interactive shells still
+need `/bin/sh`; array hooks and explicit executable commands run directly.
+
+After starting an `overrideCommand: false` container, sshpod verifies the same
+start instance stays running for at least one second within a 10-second
+deadline before hooks, and checks again before success. An entrypoint that
+exits, even successfully, fails startup. This is not a service readiness check.
+Unknown start outcomes are not retried automatically. Errors name a provider
+`podman logs --tail 20 <container-id>` command. Switching this setting requires
+rebuild; legacy containers without a fingerprint must rebuild to use `false`.
+
+## Published ports
+
+`appPort` publishes TCP ports on the **provider's IPv4 loopback** at container
+creation. It works for image and Dockerfile workspaces locally and over SSH,
+requires no runtime approval, and never tunnels ports to the client. Use
+[`sshpod forward`](/cli#forward) for client access.
+
+```json
+{
+  "image": "alpine",
+  "appPort": [8080, "9000:3000", "7000-7002:8000-8002/tcp"]
+}
+```
+
+A number maps the same provider and container port. Strings use
+`host:container` or equal-length ascending ranges; an explicit IPv4 loopback
+prefix and `/tcp` suffix are optional. Ports are decimal integers from 1 through
+65535 without leading zeros. Bare strings, other addresses, UDP, variables,
+fractions, and overlapping host ports are rejected. Identical mappings merge;
+limits are 128 entries and 256 ports in total.
+
+Publishing requires an engine local to the provider and refuses Podman machine
+guests. Unknown locality also fails. sshpod verifies locality before host hooks
+and creation or restart, and checks the container network before starting it.
+Host networking cannot be combined with `appPort`. Compose rejects `appPort`;
+configure service ports in the Compose files instead.
+
+`check`, `up`, and `status` report requested mappings; `up` and `status` also
+report observed bindings. Changing mappings requires `rebuild`. A stopped
+container retains its creation-time mappings.
+
+## Host requirements
+
+`hostRequirements` is advisory:
+
+```json
+{
+  "image": "alpine",
+  "hostRequirements": { "cpus": 4, "memory": "8gb", "storage": "20gb" }
+}
+```
+
+`up` and `check --provider` warn when CPU, total memory, or available checkout
+storage falls short or cannot be read. These warnings never enforce limits,
+change approvals, or fail the operation. `doctor --provider` reports inventory;
+`rebuild` does not compare capacity yet. Facts describe the provider host, even
+when its Podman uses a virtual machine, and are unknown on non-Linux hosts.
+Sizes use lowercase `kb`, `mb`, `gb`, or `tb` in powers of 1024, or bytes with
+no suffix. Invalid types, overflow, and explicit `null` fail validation.
+GPU requests warn that GPU access is not configured; `false` is quiet.
 
 ## Variable substitution
 
@@ -72,12 +324,18 @@ and tool customizations:
 
 - `${localWorkspaceFolder}` and `${localWorkspaceFolderBasename}`
 - `${containerWorkspaceFolder}` and `${containerWorkspaceFolderBasename}`
-- `${localEnv:NAME}` (and `${localEnv:NAME:default}`) — reads the selected provider's environment
+- `${localEnv:NAME}` (and `${localEnv:NAME:default}`), also `${env:NAME}` — reads the selected provider's environment
 - `${containerEnv:NAME}` (and `${containerEnv:NAME:default}`) — in `remoteEnv`, reads the container environment
 - `${devcontainerId}` — stable ID per workspace, provider, and checkout; survives rebuilds
 
 Substitution preserves argument boundaries in array-form lifecycle hooks. Use
 array form when a value may contain whitespace or shell syntax.
+
+On SSH providers, referenced environment values are read once per operation and
+kept in memory. A hook's changes are seen by the next operation. An unset value
+uses its fallback; an empty value stays empty. Failed reads are errors, not
+unset values. Provider environment lookup does not source login profiles;
+`sshpod exec --env NAME` instead reads the client environment.
 
 ## Lifecycle order
 
@@ -96,7 +354,15 @@ up to 16, waiting for all commands in the stage before advancing):
   `postAttachCommand`).
 
 If a lifecycle hook fails, setup stops and records the pending hook. Fix the
-cause and run `sshpod up` again to resume from that hook.
+cause and run `sshpod up` again to resume from that hook. A hook interrupted
+before its successful completion was recorded may run again.
+
+Every valid `waitFor` value is accepted: `initializeCommand`, `onCreateCommand`,
+`updateContentCommand` (the default), `postCreateCommand`, or `postStartCommand`.
+`up`, `rebuild`, and `ssh --start` always finish every scheduled startup hook
+through `postStartCommand`, including dotfiles, before returning. `waitFor`
+does not make later hooks asynchronous. `up` never runs `postAttachCommand`,
+and an image metadata `waitFor` is not applied.
 
 ::: warning Trust boundary
 Review a project's `devcontainer.json` before starting it. `initializeCommand`
@@ -109,22 +375,25 @@ and lifecycle commands run inside the container.
 New containers carry a SHA-256 fingerprint of creation settings — including the
 image reference or Dockerfile path/contents/context/args/target, Features and
 lockfile, mounts, workspace folder, `containerEnv`, `containerUser`, user
-namespace mode, and creation hooks.
+namespace mode, init, capabilities, security options, network mode, raw runtime
+options, published ports, command override, and creation hooks.
 
-- If creation settings change, `sshpod up` stops and preserves the existing
-  container. Revert the change to resume, or run [`sshpod rebuild`](/cli#rebuild)
+- If creation settings change, `sshpod up` refuses to proceed and preserves the
+  existing container and its run state. Revert the change to resume, or run [`sshpod rebuild`](/cli#rebuild)
   to stage a replacement with automatic rollback on failure.
-- Changes to per-session settings (`remoteEnv`, `remoteUser`) take effect on the
-  next session without a rebuild.
+- `remoteEnv` changes take effect on the next session. `remoteUser` changes also
+  do so unless automatic mapping recorded a different selector; that requires
+  a rebuild to establish the new identity.
 - `rebuild` always re-prepares the image, even when only files in the Dockerfile
   build context changed.
 
 ## Outside the supported runtime subset
 
-- Multi-file Compose configurations, custom `container_name`, `include`, `extends`, Compose + Dev Container Features, and `overrideCommand: true` (see [Compose workspaces](/compose))
-- Feature-defined runtime metadata (mounts, capabilities, hooks, security options)
-- Generic `runArgs` beyond `--userns=keep-id`
-- `waitFor`, automatic UID updates (`updateRemoteUserUID`), and environment probing
+- Compose custom `container_name`, `include`, `extends`, Dev Container Features,
+  and `overrideCommand: true` (see [Compose workspaces](/compose))
+- Feature runtime properties beyond `init`, `capAdd`, and `securityOpt`
+- `runArgs` outside the supported options below
+- Rewriting user IDs in the image; automatic mapping uses a user namespace
 - GUI/browser port actions (`openBrowser`, `openPreview`), command-regex port
   selectors, and automatic port elevation (`elevateIfNeeded`)
 - Secrets metadata and unknown extensions remain inert
@@ -132,7 +401,7 @@ namespace mode, and creation hooks.
 ## Workspace identity and labels
 
 New workspace containers automatically receive four environment variables that
-take precedence over matching `containerEnv` entries: `SSHPOD=true`,
+take precedence over matching `containerEnv`, `remoteEnv`, and session overrides: `SSHPOD=true`,
 `SSHPOD_WORKSPACE_ID` (workspace name), `SSHPOD_WORKSPACE_UID` (same stable
 value as `${devcontainerId}`), and `REMOTE_CONTAINERS=true`. See
 [Workspace identity](/troubleshooting#workspace-identity).
@@ -140,15 +409,16 @@ value as `${devcontainerId}`), and `REMOTE_CONTAINERS=true`. See
 sshpod creates standalone containers directly with Podman:
 
 ```sh
-podman create --name sshpod-<workspace>-<provider> \
+podman create --name sshpod-<workspace>-<provider>.<hash> \
   --label sshpod.managed=true \
   --label sshpod.workspace=<workspace> \
   --label sshpod.provider=<provider> \
-  [--env K=V ...] [--user U] [--mount ...] \
+  [--env-file <private-file>] [--user U] [--mount ...] \
   <image>
 ```
 
 sshpod verifies all three ownership labels before entering, starting, stopping,
 or deleting an existing container. Because naming and labels are deterministic,
 plain `podman ps`, `podman logs`, and `podman exec` work directly against an
-sshpod workspace.
+sshpod workspace. See [naming rules](/providers#naming-rules) for recorded names
+and compatibility with existing targets.

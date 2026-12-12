@@ -49,7 +49,7 @@ sshpod delete compose-demo --provider local
 ```
 
 On an SSH provider, commit the files to a repository the host can read and run
-`sshpod up git@github.com:example/compose-demo.git --provider vm`.
+`sshpod up https://example.com/project.git --provider vm`.
 
 ## Behavior
 
@@ -64,12 +64,51 @@ On an SSH provider, commit the files to a repository the host can read and run
 - Named volumes are kept and reused when the same workspace, provider, and
   source are brought up again.
 
+## Multiple Compose files
+
+```json
+{
+  "dockerComposeFile": ["../compose.yaml", "compose.dev.yml"],
+  "service": "app",
+  "workspaceFolder": "/workspaces/compose-demo"
+}
+```
+
+Entries resolve relative to `devcontainer.json` on the provider. Compose gets
+them in listed order, followed by sshpod's override. It runs in the first file's
+directory, so relative paths inside every file, including build contexts,
+mounts, `.env`, and `env_file`, use that directory.
+
+Each entry must resolve to a regular file inside the checkout. Limits are
+16 entries, 1 MiB per file, and 4 MiB total; repeats retain their positions and
+count toward limits. Empty lists are rejected. Partial overrides and `!reset`
+/ `!override` tags are accepted. Services and profiles come from the merged
+model, including additions from later files. Errors identify the entry before
+services start.
+
+New workspace service containers use the [recorded hashed name](/providers#naming-rules).
+Existing Compose workspaces keep their earlier service name. Another target's
+container holding that name blocks startup. Project names remain `sshpod-`
+followed by 32 hexadecimal digits.
+
 ## Changes and limits
 
 sshpod detects drift in the resolved Compose model, including values read from
 `.env` or service environment files. To apply a change, run `delete` followed by
 `up` with the same workspace name, provider, and source to keep the volumes.
 
-The current runtime accepts one Compose file inside the checkout. Use Compose
-`volumes` for extra mounts. Custom `container_name`, `include`, `extends`, Dev
-Container Features, and `overrideCommand: true` are not supported yet.
+Every listed file participates in drift detection: adding, removing, reordering,
+repeating, or editing an entry blocks reuse. Single-file fingerprints stay
+compatible. Multi-file workspaces use a newer fingerprint that older releases
+cannot load; delete those targets with this release before downgrading.
+
+Use Compose `volumes` for extra mounts and Compose service ports for publishing.
+Custom `container_name`, `include`, `extends`, multi-document YAML, Dev Container
+Features, `overrideCommand: true`, Dev Container `mounts`, `appPort`, `runArgs`,
+and top-level init, capability, or security requests are not supported.
+Automatic user mapping, default-mount SELinux relabeling, subdirectory targets,
+and recovery sessions are not applied to Compose.
+
+The [runtime approval policy](/config#runtime-approvals) does not inspect or
+authorize service settings in Compose files, including capabilities and network
+settings. Review the files before running them; `check` reports this boundary.

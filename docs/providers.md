@@ -24,7 +24,7 @@ sshpod provider add local --type local --podman /usr/local/bin/podman
 ## SSH providers
 
 ```sh
-sshpod provider add sandbox --type ssh --host sandbox
+sshpod provider add sandbox --type ssh --host my-server
 ```
 
 `--host` is required for an SSH provider and is handed to the system OpenSSH
@@ -32,8 +32,8 @@ client, so it can be a hostname, a `user@host`, or an alias defined in
 `~/.ssh/config`:
 
 ```sh
-sshpod provider add infra-vm --type ssh --host devops@infra.example.net \
-  --ssh-arg=-J --ssh-arg=bastion
+sshpod provider add infra-vm --type ssh --host my-server \
+  --ssh-arg=-o --ssh-arg=ConnectTimeout=20
 ```
 
 `--ssh-arg` may be repeated and accepts leading hyphens; each entry is one
@@ -51,16 +51,13 @@ begin with a hyphen.
 sshpod provider list
 ```
 
-```text
-NAME     | TYPE  | HOST                     | PODMAN | DEFAULT
----------+-------+--------------------------+--------+--------
-local    | local | -                        | podman | yes
-sandbox  | ssh   | sandbox                  | podman | -
-infra-vm | ssh   | devops@infra.example.net | podman | -
+```sh
+sshpod provider list --output json
 ```
 
-Columns are aligned to the configured providers. `-` means the field does not
-apply or the provider is not the default.
+Text output lists provider type, host, Podman command, default selection, and
+runtime grants. JSON includes an `allow` array of canonical approval identifiers.
+See [runtime approvals](/config#runtime-approvals).
 
 ## Deleting a provider
 
@@ -84,9 +81,20 @@ its workspaces has an unfinished rebuild (recover it with
 ## Naming rules
 
 Provider and workspace names must be 1–48 characters of lowercase letters,
-digits, `.`, `_`, or `-`, and must start with a letter or digit. The same string
-is reused in the container name, so a workspace `myproject` on provider `local`
-always maps to the container `sshpod-myproject-local`.
+digits, `.`, `_`, or `-`, and must start with a letter or digit.
+
+New containers use `sshpod-<workspace>-<provider>.<hash>`; SSH Git checkouts use
+`~/.local/share/sshpod/workspaces/<workspace>-<provider>.<hash>`. The readable
+portion keeps the first 15 sanitized characters of each name. The hash is the
+first 24 hexadecimal digits of a SHA-256 over the exact workspace and provider
+names, so punctuation differences produce separate resources.
+
+sshpod records the names in target state and verifies container ownership
+labels. Existing targets keep an earlier container name when its labels match,
+and keep their checkout directory even if it must be cloned again. When legacy
+targets share a checkout, the one with a container keeps it; ambiguous cases
+fail and name the targets to delete. Recorded names are a one-way upgrade:
+earlier releases refuse that configuration, so retain a backup before upgrading.
 
 ## Selecting a provider
 
@@ -112,18 +120,105 @@ sshpod up myproject --provider sandbox
 
 ## How a remote workspace is materialized
 
-On an SSH provider, pass a Git URL directly to `sshpod up <git-url> --provider sandbox`
-(optionally with `--name <workspace>` and `--ref <branch|tag|commit>`), use
-`--repo <URL>`, or omit the URL inside a local Git checkout to use its
-`remote.origin.url`. sshpod serializes clones with `flock`, `mktemp`, and
-`mv -nT` on the remote host into a predictable directory under
-`.local/share/sshpod/workspaces/`. If that directory already contains a Git
-checkout it is reused instead of cloned again.
+On an SSH provider, pass a Git URL to `sshpod up`, use `--repo <URL>`, or omit
+the URL inside a local Git checkout to use `remote.origin.url`. The repository
+basename supplies the workspace name; use `--name` for several workspaces from
+one repository. The provider must already have read access. A target may also
+use an existing absolute provider directory; see [workspace targets](/config#workspaces).
 
-The remote host needs read access to the repository. For private repositories,
-use an SSH URL or configure a Git credential helper on the remote host. A remote
-target can also point at an existing absolute directory on the remote host — see
-[workspace targets](/config#workspaces).
+```sh
+sshpod up https://example.com/project.git --provider sandbox
+sshpod up review --provider sandbox --repo https://example.com/project.git --ref feature/api
+```
+
+sshpod serializes clones with `flock`, stages with `mktemp`, and publishes the
+completed checkout with `mv -nT`. Later starts reuse it and preserve edits.
+Reopening never fetches, resets, checks out a ref again, or updates submodules.
+
+### Git refs
+
+`--ref` selects a branch, tag, full commit ID present in the clone, or a fully
+qualified ref published by the remote. Branches start on a tracking branch;
+tags and commit IDs use detached HEAD. Omission uses the default branch.
+Use `refs/heads/<branch>` or `refs/tags/<tag>` to disambiguate.
+
+```sh
+sshpod up https://example.com/project.git --provider sandbox --name review-pr --ref refs/pull/123/head
+sshpod up https://example.com/project.git --provider sandbox --name review-mr --ref refs/merge-requests/7/head
+```
+
+Other `refs/` names are fetched individually after a full clone without a
+checkout, then opened at detached HEAD. The remote must publish the ref.
+Reopening keeps the reviewed commit even if the request has moved upstream.
+Use Git inside the workspace or a new workspace name to review an update.
+A different requested ref requires a new workspace name. Ref names follow
+Git's validation rules; refspec syntax, spaces, controls, and `..` are refused.
+An invalid saved `gitRef` prevents loading the configuration; correct or remove
+it in the YAML file.
+
+### Submodules
+
+New SSH checkouts initialize all submodules recursively at their recorded
+commits before publishing the checkout. This includes configuration and build
+inputs inside submodules. Only `http`, `https`, `ssh`, and `git` transports
+are allowed; local paths, `file://`, and `ext::` are refused. Provider-local
+`insteadOf` mirrors do not apply to submodules.
+
+Hooks and custom update commands do not run during checkout preparation. Git
+never prompts. Submodules marked `update = none` or excluded by provider
+active settings are still initialized. Git LFS content is not downloaded,
+including for the main repository. There is a limit of 256 submodules across
+all depths, and every recorded submodule must be described by `.gitmodules`.
+The provider's Git must enforce the protocol allowlist or preparation fails.
+
+A failure publishes nothing and reports up to ten incomplete paths. Retry once
+the provider can reach the required commits. Reopening leaves nested edits
+alone; older checkouts need explicit submodule initialization with Git or a
+new checkout. Local providers use the checkout you already have.
+
+### Workspace subdirectories
+
+For an SSH Git monorepo, select a workspace root inside the checkout:
+
+```sh
+sshpod up https://example.com/project.git --provider sandbox --name api --subdir services/api
+```
+
+sshpod clones the whole repository, then discovers the configuration inside
+`services/api`. `--config` is relative to that subdirectory, which also becomes
+the root for `${localWorkspaceFolder}`, `initializeCommand`, and the default
+bind mount. Later commands use the same root. Run `sshpod check --provider sandbox`
+from that directory in a local clone to see the required `--subdir` value.
+
+The value must be a literal relative path, at most 1024 bytes, with no empty,
+`.`, `..`, or `.git` components or control characters. One trailing slash is
+removed. Local providers, absolute remote sources, and Compose reject
+`--subdir`. Once saved, it is fixed; use another workspace name for a different
+subdirectory. Omitting it or repeating the same value reuses the selection.
+
+The Linux provider verifies that the physical directory stays inside the
+checkout and outside `.git`, including after `initializeCommand`. A checkout
+replaced by a symlink or an internal link redirected to a different directory
+is refused. The configuration must also resolve inside the selected subdirectory;
+a link to a sibling configuration is rejected. `status` reports verification
+errors alongside container state; `delete` can forget a missing subdirectory.
+
+The default mount exposes only that subdirectory, so Git metadata at the
+repository root is unavailable inside the container. Run Git on the provider,
+or configure `workspaceMount` and `workspaceFolder` to expose the whole checkout.
+Sibling links can otherwise dangle. [`pull`](/cli#pull) updates the whole
+repository and requires that full read-write mount.
+
+### Refresh and persist
+
+[`sshpod pull`](/cli#pull) fast-forwards a clean running SSH checkout from its
+current branch's upstream. It runs Git inside the container as the workspace
+user. Detached or diverged branches need manual Git work.
+
+A running workspace survives client disconnection. `shutdownAction: none` is
+accepted; `down` explicitly stops it. On systemd providers, `doctor --provider`
+can warn about disabled login lingering because logout policy may stop rootless
+Podman. `status` reports start time, uptime, and health when available.
 
 ::: info Upgrading from sshpod 0.2.0 `sync`
 `sshpod sync` was removed in favor of Git-bootstrapped workspaces. Workspaces
@@ -152,7 +247,7 @@ failures are reported specifically:
 
 | Symptom | Meaning |
 | --- | --- |
-| `provider "sandbox" is unreachable` | `ssh` exited 255 — the host, network, or credentials are the problem, not sshpod |
+| `provider "sandbox" is unreachable` | `ssh` exited 255 — check the host, network, and SSH authentication |
 | Podman missing on that provider | The remote shell reported exit 127 or `podman: not found` |
 
 An unreachable provider also shows up as `unreachable` in

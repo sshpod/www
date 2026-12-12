@@ -3,17 +3,18 @@
 ```text
 # Workspaces
 sshpod [list] [--output text|json]
-sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>]
-sshpod up <git-url> [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>]
+sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
+sshpod up <git-url> [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
 sshpod down <workspace> [--provider <name>]
-sshpod rebuild <workspace> [--provider <name>]
+sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]...
 sshpod delete <workspace> [--provider <name>]
 sshpod status <workspace> [--provider <name>] [--output text|json]
 sshpod logs <workspace> [--provider <name>]
+sshpod pull <workspace> [--provider <name>]
 
 # Sessions
-sshpod ssh <workspace> [--provider <name>] [--start] [--env <NAME[=VALUE]>]... [--env-file <path>]...
-sshpod exec <workspace> [--provider <name>] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+sshpod exec <workspace> [--provider <name>] [--recover] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
 sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
@@ -29,7 +30,9 @@ sshpod check [--provider <name>] [--config <path>]
 
 The command surface is intentionally small. `sshpod` with no subcommand is
 equivalent to `sshpod list`; an unknown subcommand is an error. Pass `-h` for a
-short summary or `--help` on any command for its options.
+short summary or `--help` on any command for its options. `sshpod help <command>`
+is also available. Output defaults to human-readable text;
+`--output` accepts `text` or `json` where listed.
 
 Most workspace commands accept `--provider <NAME>`. When omitted, sshpod uses
 `defaultProvider` if it is among the eligible providers, automatically picks a
@@ -64,8 +67,8 @@ the configured source. Redirected output keeps a stable text format for scripts.
 Create or start a workspace.
 
 ```sh
-sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>]
-sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>]
+sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
+sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>] [--subdir <path>] [--allow <setting>]...
 ```
 
 | Argument / Flag | Meaning |
@@ -75,24 +78,28 @@ sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>]
 | `--config <PATH>` | Select a discovered `devcontainer.json` by workspace-relative path. Saved with the target. |
 | `--repo <URL>` | Git repository to clone on an SSH provider. Defaults to the current checkout's `remote.origin.url`. |
 | `--name <WORKSPACE>` | Workspace name when the positional argument is a Git URL. Use it to create several targets from one repository. |
-| `--ref <REF>` | Branch, tag, or full commit ID for a new SSH checkout. Use `refs/heads/<branch>` or `refs/tags/<tag>` to disambiguate. |
+| `--ref <REF>` | Branch, tag, full commit ID, or published `refs/` name such as `refs/pull/123/head` for a new SSH checkout. Defaults to the remote default branch. |
+| `--subdir <PATH>` | Checkout-relative workspace root of a new SSH Git checkout, such as `services/api`. Defaults to the checkout root; fixed once saved. |
+| `--allow <SETTING>` | Approve one runtime setting for this invocation. Repeatable; requires explicit `--provider`. Never saved. |
 
 On a local provider, the first `up` binds the workspace name to the current
 directory and bind-mounts it. On an SSH provider, the first `up` clones the
 repository on the host, checks out the requested ref (or the default branch),
 and discovers the Dev Container configuration there. Later starts reuse that
-checkout and its edits.
+checkout and its edits. See [Git refs, submodules, and subdirectories](/providers#how-a-remote-workspace-is-materialized)
+for selection and checkout restrictions.
 
 ```sh
 sshpod up myproject --provider local
-sshpod up git@github.com:example/infra.git --provider vm
-sshpod up git@github.com:example/infra.git --provider vm --name infra-review --ref feature/vault
+sshpod up https://example.com/project.git --provider vm
+sshpod up https://example.com/project.git --provider vm --name project-review --ref refs/pull/123/head
 ```
 
 Repeated `up` reuses a running container, resumes any incomplete lifecycle hook
 or dotfiles installer, and checks the container's creation fingerprint. If the
-creation settings changed, `up` stops and keeps the existing container so you
-can revert the change or run [`rebuild`](#rebuild). Progress goes to stderr; see
+creation settings changed, `up` refuses to proceed and preserves the container
+and its run state. Revert the change or run [`rebuild`](#rebuild). Progress goes
+to stderr; see
 [Troubleshooting](/troubleshooting#progress-and-verbosity).
 
 ### `down`
@@ -111,8 +118,12 @@ The writable container layer, checkout, and named volumes survive for the next
 Replace a managed container with one built from its selected configuration.
 
 ```sh
-sshpod rebuild <workspace> [--provider <name>]
+sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]...
 ```
+
+Repeat `--allow <SETTING>` to combine one-run grants with the provider's
+[approval list](/config#runtime-approvals); an explicit `--provider` is required.
+Compose uses `delete` followed by `up` to apply changes.
 
 `rebuild` always prepares the image again, including when only Dockerfile
 build-context files changed. It keeps the original container until the
@@ -146,8 +157,11 @@ sshpod status <workspace> [--provider <name>] [--output text|json]
 ```
 
 Shows the provider, container, Podman state, checkout, Git ref, selected
-configuration, and any incomplete setup. When setup is pending, `status` prints
-the command that resumes it. If the SSH host is unreachable, the saved target
+configuration, subdirectory, session user and mapping, observed runtime settings,
+requested and observed published ports, and any incomplete setup. Running
+containers also report start time, estimated uptime, and health when available.
+When setup is pending, `status` prints the command that resumes it. If the SSH
+host is unreachable, the saved target
 details are still reported.
 
 ### `logs`
@@ -163,6 +177,29 @@ latest `up` or `rebuild`, including attempts that failed before the target was
 saved. It is stored locally, so it works while the SSH host is offline or after
 the workspace was deleted. See [Troubleshooting](/troubleshooting#provisioning-logs).
 
+### `pull`
+
+Fast-forward a running SSH workspace checkout.
+
+```sh
+sshpod pull <workspace> [--provider <name>]
+```
+
+Git runs in the container as the workspace user. The command requires the
+provider-managed checkout mounted read-write, with no overlapping mounts
+inside it. It verifies the stored origin, fetches the current branch's upstream,
+and fast-forwards only a clean checkout without losing local commits or ignored
+files. Detached or diverged branches require manual Git work. Wait for other
+checkout writers before pulling.
+
+Pull validates configuration, runtime settings, current provider approvals
+(including recorded Feature requests), and publishing safety when `appPort`
+is requested. It has no `--allow` or `--recover` option. For a `--subdir` target,
+mount the whole checkout read-write; pull updates the entire repository.
+After changes to creation settings, run `up` to check for drift before rebuilding.
+If forced termination leaves `.git/sshpod-pull.lock`, confirm that no pull is
+active before removing that empty lock directory.
+
 ## Sessions
 
 ### `ssh`
@@ -170,7 +207,7 @@ the workspace was deleted. See [Troubleshooting](/troubleshooting#provisioning-l
 Open an interactive shell in a running workspace.
 
 ```sh
-sshpod ssh <workspace> [--provider <name>] [--start] [--env <NAME[=VALUE]>]... [--env-file <path>]...
+sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--env <NAME[=VALUE]>]... [--env-file <path>]...
 ```
 
 | Flag | Meaning |
@@ -178,23 +215,30 @@ sshpod ssh <workspace> [--provider <name>] [--start] [--env <NAME[=VALUE]>]... [
 | `--start` | Start or resume the configured target and finish pending setup before attaching. |
 | `--env <NAME[=VALUE]>` | Set a variable for this session, or inherit `NAME` from the client. Repeatable. |
 | `--env-file <PATH>` | Read literal `NAME=VALUE` lines from a local file. Repeatable. |
+| `--recover` | Enter a running standalone container after a configuration parse/validation failure using its recorded session user and folder; skips project session settings and attach hooks. Cannot combine with `--start`. |
 
 sshpod tries the container's executable `$SHELL`, then Bash, then `/bin/sh`,
-and runs `postAttachCommand` before the shell. It uses the configured
-`workspaceFolder`, `remoteEnv`, and `remoteUser`.
+and runs `postAttachCommand` before an ordinary shell. It uses the configured
+workspace folder, session user, and environment; see [user environment probing](/openssh#user-environment-probe)
+and [recovery restrictions](/openssh#recovery-sessions). `--start` uses provider
+approval grants only and skips startup hooks when a running target is already
+complete.
 
 ### `exec`
 
 Run a command in a running workspace.
 
 ```sh
-sshpod exec <workspace> [--provider <name>] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod exec <workspace> [--provider <name>] [--recover] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 ```
 
 Runs the UTF-8 arguments after `--` directly in the container. `exec` inherits
 stdin, stdout, and stderr and returns the command's exit status. Pipes carry
-binary data; when all three descriptors are terminals, sshpod allocates a PTY.
-Unlike `ssh`, `exec` does not run `postAttachCommand`.
+binary data; when stdin and stdout are terminals, sshpod allocates a PTY even if
+stderr is redirected. Unlike `ssh`, `exec` does not run `postAttachCommand`.
+`--env`, `--env-file`,
+and `--recover` have the same meanings as for `ssh`. SSH provider `exec` does
+not apply probed environment values; see [session behavior](/openssh#user-environment-probe).
 
 ```sh
 sshpod exec myproject --provider local -- cargo test --offline
@@ -207,7 +251,9 @@ Values are passed without shell expansion. Later files override earlier files,
 and command-line assignments override files and the project's `remoteEnv`.
 Overrides apply only to that session and its attach hook; the saved
 configuration and container creation settings are unaffected. Env files use
-`NAME=VALUE` lines, blank lines, and `#` comments.
+`NAME=VALUE` lines, blank lines, and `#` comments. Workspace identity variables
+cannot be overridden. Values use private files for hooks and local sessions,
+with [documented SSH and value-size exceptions](/openssh#environment-transport).
 
 ### `forward`
 
@@ -225,14 +271,17 @@ sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:
 The container image needs `socat` or BusyBox `nc`. Each connection runs the
 relay inside the container as the session user, so services may bind only to
 loopback. Listening addresses are printed on stderr. Each session allows up to
-64 bindings and 64 active streams.
+64 bindings and 64 active streams. Host networking, joined namespaces, and
+unavailable network observations are refused before listening. `forwardPorts`
+is independent of [`appPort`](/devcontainer#published-ports), which publishes
+on the provider and creates no client tunnel.
 
 - An **explicit mapping** requires the requested local port (unless `0` is given).
 - **Declared `forwardPorts`** fall back to a free local port on a conflict unless
   `requireLocalPort` is `true` in `portsAttributes` / `otherPortsAttributes`.
 
 ```sh
-sshpod forward myproject --provider vm 18080:8080   # http://127.0.0.1:18080
+sshpod forward myproject --provider vm 18080:8080
 sshpod forward myproject --provider vm              # all declared forwardPorts
 sshpod forward myproject --close-wait 10 18080:8080
 ```
@@ -284,7 +333,7 @@ sshpod provider delete <name>
 | `--type <local\|ssh>` | Required. Run Podman on this machine or on an OpenSSH host. |
 | `--host <SSH_CONFIG_HOST>` | OpenSSH host, `user@host`, or `~/.ssh/config` alias. Required for `ssh`; rejected for `local`. |
 | `--podman <COMMAND>` | Podman-compatible executable or path. Defaults to `podman`. |
-| `--ssh-arg <ARG>` | OpenSSH argument to store; repeatable, leading hyphens allowed (`--ssh-arg=-i --ssh-arg=/path/to/key`). Rejected for `local`. |
+| `--ssh-arg <ARG>` | OpenSSH argument to store; repeatable, leading hyphens allowed (`--ssh-arg=-o --ssh-arg=ConnectTimeout=20`). Rejected for `local`. |
 
 `provider delete` removes the provider and its workspace target bindings. Its
 containers and source directories are left in place.
@@ -303,7 +352,9 @@ Plain `doctor` reports the local Podman version. With `--provider`, it checks
 the configured Podman executable and runtime and, for SSH providers,
 non-interactive authentication, Git, and the utilities used for remote
 checkouts. Optional tools such as the Dev Container CLI appear as skipped. A
-failed required check returns a nonzero exit status.
+failed required check returns a nonzero exit status. Rootless mode, subordinate
+UID/GID mappings, SELinux, host capacity, and available login-lingering facts
+are also reported. Advisory `warn` rows do not fail. See [provider readiness](/troubleshooting#provider-readiness).
 
 ### `check`
 
@@ -318,6 +369,9 @@ sshpod check --provider vm
 `check` runs the same static checks as `up`, reports all unsupported properties
 together, and lists checks that need the provider. With `--provider`, it also
 runs the provider readiness checks. It never clones, builds, or runs hooks.
+Approval requirements are advisory here; creation enforces them. The report also
+covers local Feature runtime requests, effective `userEnvProbe`, accepted
+`waitFor`, `appPort`, host requirement warnings, and SSH subdirectory selection.
 
 ## JSON output
 
@@ -333,14 +387,50 @@ sshpod doctor --provider vm --output json | jq '.checks[] | select(.status == "f
 
 - `list`: array of `{workspace, targets}`; each target has `provider`, `state`,
   `source`, and `setup_pending`.
-- `status`: `workspace`, `provider`, `container`, `state`, `source`,
-  `devcontainer`, `git_ref`, `pending_hook`, and `setup` (`complete`,
-  `pending-hooks`, or `interrupted-rebuild`).
-- `provider list`: `name`, `type`, `host` (null for local), `podman`, `default`.
-- `doctor`: `podman_version`, or with `--provider`, `provider` and `checks`
-  (`check`, `status` as `pass`, `fail`, or `skip`, and `detail`).
+- `provider list`: array of objects with `name`, `type`, `host` (null for local),
+  `podman`, `allow` (canonical provider grants), and `default`.
+- `doctor`: `podman_version`, or with `--provider`, `provider`, `checks`,
+  `facts`, and `runtime`. Checks have `check`, `status` (`pass`, `warn`, `fail`,
+  or `skip`), and `detail`. Required failures still produce JSON and exit nonzero;
+  warnings do not.
 
-Git URL credentials, query strings, and fragments are removed from reported sources.
+Provider `facts` contains `cpus`, `memory_bytes`, and `available_storage_bytes`.
+`runtime` contains `rootless`, `uid_mappings`, `gid_mappings`, `selinux_enabled`,
+and `selinux_mode` (`enforcing`, `permissive`, or `disabled`). Mapping entries
+have `container_id`, `host_id`, and `size`. Unknown facts are `null`; unknown
+or unreported mappings are `null`, while an observed empty list is `[]`.
+
+### Status fields
+
+| Fields | Meaning |
+| --- | --- |
+| `workspace`, `provider`, `container`, `state`, `source` | Target identity and state; the same state names as `list` |
+| `devcontainer`, `git_ref`, `pending_hook`, `setup` | Selected configuration, requested ref, pending hook; setup is `complete`, `pending-hooks`, or `interrupted-rebuild` |
+| `subdir`, `subdir_error` | Saved subdirectory and verification error, if any; a configuration failure can preserve known container state |
+| `remote_user`, `remote_user_source`, `image_metadata` | Effective session user and source (`project`, `image metadata`, `default`, or `automatic mapping`); metadata is `recorded`, `legacy`, or `unavailable` |
+| `user_mapping` | `recorded`, `observed`, and `mismatch`; unknown or incomparable information is `null` |
+| `security_options`, `observed_capability_additions`, `network_mode` | Observed runtime settings, including for stopped containers; unavailable values are `null`, not inferred from configuration or grants |
+| `recorded_raw_run_args` | Ordered option names recorded at creation, never values; `[]` for a new container without raw options, `null` for missing or invalid records |
+| `requested_ports` | Canonical requested `appPort` mappings; `[]` for none, `null` if unavailable or Compose |
+| `published_ports` | Observed running-container bindings; `[]` for none, `null` for stopped, unavailable, or Compose containers |
+| `started_at`, `uptime_seconds`, `health` | Running-container RFC 3339 start time, uptime estimated from the client clock, and Podman health; unavailable observations are `null` |
+
+`user_mapping.recorded.state` is `auto`, `explicit`, `disabled`, `root`, or
+`rootful`. An automatic record includes numeric `session` and `process`
+UID/GID pairs, a `selector`, and its `origin` (`remoteUser`, `imageMetadata`,
+`containerUser`, or `imageUser`). The observed namespace can report
+`keep-id:uid=N,gid=N`; `mismatch` is null when it cannot be compared. Compose
+has no mapping observations.
+
+A published-port object has `host_ip`, `host_port`, `container_port`, `protocol`,
+and `scope` (`loopback`, `wildcard`, or `other`). A wildcard binding can have a
+null `host_ip`. Requested settings and recorded labels do not prove observed
+effects or establish approval. Default capability additions may not be visible
+in Podman's capability comparison.
+
+Unknown network names and joined namespaces use fixed labels rather than raw
+paths or identifiers. Source URLs omit user information, query strings, and
+fragments. Saved target details remain available when an SSH provider is offline.
 
 ## Environment variables
 

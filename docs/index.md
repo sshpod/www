@@ -23,7 +23,7 @@ features:
     details: "A local Podman socket, or Podman on an existing Linux machine reached over SSH. Those are the only two, on purpose."
     link: /providers
   - title: "No agent to install"
-    details: "sshpod shells out to the system ssh command, so hosts, identities, and proxy jumps stay in ~/.ssh/config. Nothing is installed on the remote beyond Podman and Git."
+    details: "sshpod shells out to the system ssh command, so hosts, identities, and proxy jumps stay in ~/.ssh/config. The provider runs Podman with Git and standard host utilities; additional build tools are needed only for configurations that use them."
     link: /providers
 ---
 
@@ -45,7 +45,7 @@ features:
 cargo install sshpod --locked
 
 # 1. Register an existing Linux host from ~/.ssh/config (with Podman & Git)
-sshpod provider add sandbox --type ssh --host your-ssh-alias
+sshpod provider add sandbox --type ssh --host my-server
 
 # 2. Clone the example repo on the host, build/start the container, and run hooks
 sshpod up sshpod-test --provider sandbox --repo https://github.com/sshpod/test.git
@@ -97,7 +97,7 @@ sshpod ssh sshpod-test --provider local
 <div class="home-more-grid">
   <a class="home-more-card" href="/compose">
     <h3>Compose &amp; Features</h3>
-    <p>Run base images, Dockerfiles, build-time Dev Container Features, or single-file <code>dockerComposeFile</code> stacks on local or SSH Podman.</p>
+    <p>Run base images, Dockerfiles, Dev Container Features with supported runtime settings, or multi-file <code>dockerComposeFile</code> stacks on local or SSH Podman.</p>
   </a>
   <a class="home-more-card" href="/openssh">
     <h3>OpenSSH, editors &amp; ports</h3>

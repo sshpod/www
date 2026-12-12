@@ -3,9 +3,9 @@
 `sshpod` is a single static binary. Version `0.3.0` is available on
 [crates.io](https://crates.io/crates/sshpod) and
 [GitHub Releases](https://github.com/sshpod/sshpod/releases). Install from
-source on the development branch if you want unreleased features such as
-Compose workspaces, `check`, `logs`, `ssh-config`, personal dotfiles, and JSON
-output.
+source for the behavior documented here: the `sandbox` branch at commit
+`fa5b603`. This includes unreleased runtime approvals, multi-file Compose,
+Feature runtime settings, recovery sessions, and SSH checkout subdirectories.
 
 ## Requirements
 
@@ -19,7 +19,9 @@ On the machine where containers run — your laptop for a `local` provider, the
 remote host for an `ssh` provider:
 
 - Podman, or another Podman-compatible CLI (configurable per provider)
-- Git, if the workspace source is cloned there (plus `flock`, `mktemp`, and `mv -nT` for SSH checkouts)
+- Git, if the workspace source is cloned there (plus `flock`, `mktemp`, `mv -nT`, `xargs -0`, `sed`, and `cut` for SSH checkouts and submodules)
+- Coreutils `timeout` and `head` for configuration reads on SSH providers
+- Podman 4.3 or newer for automatic rootless user mapping, with effective subordinate UID and GID ranges
 - A `podman compose` backend (optional — only needed for [Compose workspaces](/compose))
 - `@devcontainers/cli` 0.92.0 or newer (optional — only needed for projects that use Dev Container `features`; local Features also need Bash, GNU `tar`, coreutils, and findutils)
 
@@ -39,8 +41,9 @@ cargo install sshpod --locked
 ## From source
 
 ```sh
-git clone https://github.com/sshpod/sshpod.git
+git clone --branch sandbox https://github.com/sshpod/sshpod.git
 cd sshpod
+git checkout fa5b603
 cargo install --path . --locked
 ```
 
@@ -101,7 +104,8 @@ Local executable check passed. Runtime and remote connectivity were not checked.
 ::: tip Checking a registered provider
 Once you add a provider, run `sshpod doctor --provider <name>` to verify its
 Podman runtime and (for SSH) non-interactive authentication, Git, and checkout
-tools. Run `sshpod check --provider <name>` inside a project checkout to verify
+tools, rootless mode, subordinate IDs, and SELinux. Run
+`sshpod check --provider <name>` inside a project checkout to verify
 Dev Container compatibility and provider readiness together. See
 [Troubleshooting](/troubleshooting).
 :::

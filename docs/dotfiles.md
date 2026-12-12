@@ -5,21 +5,23 @@ Bootstrap every new workspace from your own dotfiles repository by adding a
 
 ```yaml
 dotfiles:
-  repository: https://github.com/example/dotfiles.git
+  repository: https://example.com/dotfiles.git
   script: bootstrap/setup.sh
 ```
 
 `script` defaults to `install.sh`. It must be a POSIX shell script with a path
-relative to the dotfiles checkout; for example, it can run
-`chezmoi init --apply` with a chezmoi installed by the project. The image needs
+relative to the dotfiles checkout. The image needs
 Git, `/bin/sh`, `realpath`, `mktemp`, and `mv -nT`.
 
 ## When it runs
 
 sshpod clones the repository to `~/.local/share/sshpod/dotfiles` inside the
 container and runs the script there as the session user, after
-`postCreateCommand` and before `postStartCommand`. If the installer fails, fix
-it and run `up` again to resume. Keep the installer idempotent, and only use a
+`postCreateCommand` and before `postStartCommand`. Unless `userEnvProbe` is
+`none`, sshpod probes again after installation so later hooks see environment
+changes from installed startup files. See [user environment probing](/openssh#user-environment-probe).
+If the installer fails, fix it and run `up` again to resume. Keep the installer
+idempotent, and only use a
 repository you trust to run as that user.
 
 A clone is published only after Git completes. Incomplete checkouts from
@@ -42,7 +44,7 @@ targetOptions:
   demo:
     local:
       dotfiles:
-        repository: https://github.com/example/dotfiles.git
+        repository: https://example.com/dotfiles.git
       # or subscribe the target to the global settings instead:
       # inheritDotfiles: true
 ```

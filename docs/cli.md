@@ -286,12 +286,20 @@ Publish or remove [session secrets](/secrets) on a running workspace's tmpfs.
 ```sh
 sshpod secret put <workspace> <client-path>... --to <container-dir> [--provider <name>]
 sshpod secret rm <workspace> --to <container-dir> [--provider <name>]
+sshpod secret map <workspace> <client-file> --to <container-path> [--provider <name>]
+sshpod secret unmap <workspace> --to <container-path> [--provider <name>]
+sshpod secret maps <workspace> [--provider <name>]
 ```
 
 `put` streams 1 to 64 regular files (up to 1 MiB combined) into a verified
 container tmpfs and atomically replaces the managed link at `--to` with the new
 set. `rm` removes that link and its files. Neither command starts the workspace
 or runs lifecycle hooks.
+
+`map`, `unmap` and `maps` manage [automatic mappings](/secrets#automatic-mappings)
+in your sshpod configuration, paths only. They work offline: no container is
+started and no file contents are sent. sshpod then delivers the mapped files on
+every `up`, `rebuild` and `ssh --start`, before lifecycle hooks run.
 
 ### `forward`
 

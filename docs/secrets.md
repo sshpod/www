@@ -17,6 +17,50 @@ Session secrets work with local and SSH providers running native Linux Podman.
 Podman remote mode, including a provider configured with `CONTAINER_HOST`, is
 not supported.
 
+## Automatic mappings
+
+For image and Dockerfile workspaces, sshpod can deliver client files for you
+on every start, before any lifecycle hook runs, so `postCreateCommand` and
+later hooks can use them. Mappings live in your own sshpod configuration;
+nothing in the repository can request a client file.
+
+```sh
+sshpod secret map demo ~/.kube/config --to /run/sshpod-secrets/files/kubeconfig --provider vm
+sshpod secret maps demo --provider vm
+sshpod rebuild demo --provider vm
+sshpod secret unmap demo --to /run/sshpod-secrets/files/kubeconfig --provider vm
+```
+
+Mapping commands are offline: they check the client file and save its
+absolute path, and never start a container or send file contents. You can also
+edit `config.yaml` directly:
+
+```yaml
+targetOptions:
+  demo:
+    vm:
+      secretMappings:
+        - client: /home/me/.kube/config
+          to: /run/sshpod-secrets/files/kubeconfig
+```
+
+When a workspace has mappings, sshpod adds its own tmpfs at
+`/run/sshpod-secrets`, owned by the session user, when it creates the
+container. An existing container without it needs one `rebuild`. Each
+destination is a unique name directly under `/run/sshpod-secrets/files/`.
+
+Every `up` (even on a running workspace), `ssh --start` and `rebuild`
+delivers the whole mapped set atomically and removes files that are no longer
+mapped. If delivery fails, hooks do not run. `rebuild` checks every client
+file before it stops the running container. `initializeCommand` and the
+container entrypoint run earlier and cannot rely on the files. After a restart
+outside sshpod, the files are missing until the next sshpod start; plain `ssh`
+and `exec` do not refresh them.
+
+Files are mode `0400` in a `0500` directory. That restricts access but is
+**not immutability**: the session user can change the modes or copy the data.
+Compose workspaces keep using `secret put` below.
+
 ## Prepare the workspace
 
 The target must sit on a tmpfs that Podman created for the container and that

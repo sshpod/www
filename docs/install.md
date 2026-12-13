@@ -4,7 +4,7 @@
 [crates.io](https://crates.io/crates/sshpod) and
 [GitHub Releases](https://github.com/sshpod/sshpod/releases). Install from
 source for the behavior documented here: the `sandbox` branch at commit
-`a30a67a`. This includes unreleased session secrets, Git identity for sessions, workspace agent
+`98418ee`. This includes unreleased checkout purge, session secrets, Git identity for sessions, workspace agent
 forwarding, Compose Features, runtime approvals, multi-file Compose, Feature runtime settings,
 recovery sessions, and SSH checkout subdirectories.
 
@@ -44,7 +44,7 @@ cargo install sshpod --locked
 ```sh
 git clone --branch sandbox https://github.com/sshpod/sshpod.git
 cd sshpod
-git checkout a30a67a
+git checkout 98418ee
 cargo install --path . --locked
 ```
 

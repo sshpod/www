@@ -143,12 +143,26 @@ replacement starts and finishes its creation and start hooks:
 Remove the workspace container and its target binding.
 
 ```sh
-sshpod delete <workspace> [--provider <name>]
+sshpod delete <workspace> [--provider <name>] [--purge [--force]]
 ```
 
 The writable container layer is discarded. Bind-mounted files, the provider
 checkout, named volumes, and the workspace's other targets are kept. If the
 container is already missing, `delete` clears the remaining binding.
+
+`--purge` also removes the provider checkout of a standalone SSH workspace, but
+only when sshpod cloned it itself (it holds the checkout's creation receipt) and
+the checkout is ordinary. sshpod keeps the checkout, and says why, when it was
+reused or supplied by you, belongs to a Compose or local workspace, is used by
+another container or binding, or contains unreadable directories, special files,
+nested mounts, linked worktrees or extra Git directories. Volumes are always kept.
+
+Uncommitted, unpushed or unverifiable work needs you to type `yes` at the
+terminal; without a terminal the purge stops. `--force` skips only that Git
+check. sshpod cannot see hand-made host bind mounts or symlinks that point into
+the checkout from elsewhere: **purge deletes the checkout directory like
+`rm -r`, so do not point other tools into it.** An interrupted purge is resumed
+by running the same `delete --purge` command again; `status` shows it.
 
 ### `status`
 

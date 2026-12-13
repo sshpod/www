@@ -22,6 +22,9 @@ features:
   - title: "Two execution targets"
     details: "A local Podman socket, or Podman on an existing Linux machine reached over SSH. Those are the only two, on purpose."
     link: /providers
+  - title: "Agents that keep running"
+    details: "Run Codex, Claude Code or OpenCode in a workspace on your own machine. The container and its agent sessions keep working when your laptop disconnects; reattach with Herdr or tmux."
+    link: /agents
   - title: "No agent to install"
     details: "sshpod shells out to the system ssh command, so hosts, identities, and proxy jumps stay in ~/.ssh/config. The provider runs Podman with Git and standard host utilities; additional build tools are needed only for configurations that use them."
     link: /providers

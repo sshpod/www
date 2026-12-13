@@ -51,6 +51,7 @@ export default defineConfig({
           { text: "Compose", link: "/compose" },
           { text: "OpenSSH & Editors", link: "/openssh" },
           { text: "Session secrets", link: "/secrets" },
+          { text: "Remote AI agents", link: "/agents" },
           { text: "Dotfiles", link: "/dotfiles" },
           { text: "Configuration", link: "/config" }
         ]

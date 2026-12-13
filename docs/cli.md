@@ -155,7 +155,7 @@ container is already missing, `delete` clears the remaining binding.
 Inspect one workspace target.
 
 ```sh
-sshpod status <workspace> [--provider <name>] [--output text|json]
+sshpod status <workspace> [--provider <name>] [--secrets] [--output text|json]
 ```
 
 Shows the provider, container, Podman state, checkout, Git ref, selected
@@ -164,6 +164,8 @@ requested and observed published ports, and any incomplete setup. Running
 containers also report start time, estimated uptime, and health when available.
 The JSON field `agent_mount` reports whether the recorded agent directory is
 mounted, or `null` when unavailable. A live session is not required.
+`--secrets` adds one container probe that lists published [session secrets](/secrets)
+(targets, file names and age, never contents); plain `status` does not probe for them.
 When setup is pending, `status` prints the command that resumes it. If the SSH
 host is unreachable, the saved target
 details are still reported.
@@ -262,6 +264,20 @@ configuration and container creation settings are unaffected. Env files use
 `NAME=VALUE` lines, blank lines, and `#` comments. Workspace identity variables
 cannot be overridden. Values use private files for hooks and local sessions,
 with [documented SSH and value-size exceptions](/openssh#environment-transport).
+
+### `secret`
+
+Publish or remove [session secrets](/secrets) on a running workspace's tmpfs.
+
+```sh
+sshpod secret put <workspace> <client-path>... --to <container-dir> [--provider <name>]
+sshpod secret rm <workspace> --to <container-dir> [--provider <name>]
+```
+
+`put` streams 1 to 64 regular files (up to 1 MiB combined) into a verified
+container tmpfs and atomically replaces the managed link at `--to` with the new
+set. `rm` removes that link and its files. Neither command starts the workspace
+or runs lifecycle hooks.
 
 ### `forward`
 
@@ -421,6 +437,7 @@ or unreported mappings are `null`, while an observed empty list is `[]`.
 | `recorded_raw_run_args` | Ordered option names recorded at creation, never values; `[]` for a new container without raw options, `null` for missing or invalid records |
 | `requested_ports` | Canonical requested `appPort` mappings; `[]` for none, `null` if unavailable or Compose |
 | `published_ports` | Observed running-container bindings; `[]` for none, `null` for stopped, unavailable, or Compose containers |
+| `secrets`, `secrets_skipped`, `secrets_incomplete` | Only with `--secrets`: one object per published generation with `path`, `entries`, `current`, `published_at` (Unix seconds) and `age_seconds`; `null` when unavailable. The flags mark skipped incomplete entries and mounts that could not be inspected |
 | `started_at`, `uptime_seconds`, `health` | Running-container RFC 3339 start time, uptime estimated from the client clock, and Podman health; unavailable observations are `null` |
 
 `user_mapping.recorded.state` is `auto`, `explicit`, `disabled`, `root`, or

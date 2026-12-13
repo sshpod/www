@@ -50,6 +50,7 @@ export default defineConfig({
           { text: "Dev Containers", link: "/devcontainer" },
           { text: "Compose", link: "/compose" },
           { text: "OpenSSH & Editors", link: "/openssh" },
+          { text: "Session secrets", link: "/secrets" },
           { text: "Dotfiles", link: "/dotfiles" },
           { text: "Configuration", link: "/config" }
         ]

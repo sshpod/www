@@ -27,6 +27,8 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | An init-enabled container cannot be created | If Podman reports a missing init binary, install catatonit or correct `init_path` on the provider. Do not mount over `/run`. |
 | `overrideCommand: false` exits during startup | Keep the image process running and use the provider log command named by the error. |
 | A Compose project changed | Run `delete` then `up` with the same name, provider, and source to keep volumes. See [Compose](/compose). |
+| `secret put` cannot verify writable Podman tmpfs storage | Add a session-user-owned tmpfs mount (`U=true`, or `uid`/`gid` in Compose) and rebuild. See [session secrets](/secrets#prepare-the-workspace). |
+| `secret put` or `secret rm` reports the secret mount busy | Another secret operation holds the lock; retry when it finishes. If an operation was killed hard, `down` and `up` clear the tmpfs. |
 | A Compose Feature is missing from the lockfile | Run `devcontainer upgrade --workspace-folder .`, review and commit the lockfile, then retry `up`. Include transitive OCI dependencies. |
 | A locked Feature lacks `dev.containers.metadata` | Pin a version published with the manifest annotation, or use the Feature in a standalone image or Dockerfile workspace. See [Compose Features](/compose#features). |
 | Commits in a workspace have no author | Configure `user.name` and `user.email` in the image or dotfiles, or pass [`--git-identity`](/openssh#git-identity-for-ssh-and-exec) to `ssh` or `exec`. |

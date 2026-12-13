@@ -1,12 +1,9 @@
 # Install
 
-`sshpod` is a single static binary. Version `0.3.0` is available on
+`sshpod` is a single static binary. The latest release is available on
 [crates.io](https://crates.io/crates/sshpod) and
-[GitHub Releases](https://github.com/sshpod/sshpod/releases). Install from
-source for the behavior documented here: the `sandbox` branch at commit
-`6e52603`. This includes unreleased secret mappings, checkout purge, session secrets, Git identity for sessions, workspace agent
-forwarding, Compose Features, runtime approvals, multi-file Compose, Feature runtime settings,
-recovery sessions, and SSH checkout subdirectories.
+[GitHub Releases](https://github.com/sshpod/sshpod/releases/latest), and this
+site documents the latest release.
 
 ## Requirements
 
@@ -41,17 +38,19 @@ cargo install sshpod --locked
 
 ## From source
 
+The `main` branch always matches the latest release.
+
 ```sh
-git clone --branch sandbox https://github.com/sshpod/sshpod.git
+git clone --branch main https://github.com/sshpod/sshpod.git
 cd sshpod
-git checkout 6e52603
 cargo install --path . --locked
 ```
 
 ## Prebuilt binaries
 
 Each release attaches a `sshpod-<version>-<target>.tar.gz` archive for four
-targets:
+targets. Download them from the
+[latest release](https://github.com/sshpod/sshpod/releases/latest):
 
 | Platform | Target |
 | --- | --- |
@@ -90,7 +89,7 @@ sshpod --version
 sshpod doctor
 ```
 
-`sshpod -V` prints the package version (for example, `sshpod 0.3.0`).
+`sshpod -V` prints the package version (for example, `sshpod 0.4.0`).
 `sshpod --version` also includes the nine-character source Git commit and commit
 date in parentheses when built from Git (or the nine-character commit alone for
 packaged crates).

@@ -51,8 +51,7 @@ cargo install sshpod --locked
 sshpod provider add sandbox --type ssh --host my-server
 
 # 2. Clone the example repo on the host (needs @devcontainers/cli >= 0.92.0 for Features), build/start, and run hooks
-sshpod up sshpod-test --provider sandbox \
-  --repo https://github.com/sshpod/test.git \
+sshpod up git@github.com:sshpod/test.git --provider sandbox --name sshpod-test \
   --allow cap-add:NET_RAW \
   --allow selinux-label-disable \
   --allow raw-run-args
@@ -65,16 +64,16 @@ sshpod ssh sshpod-test --provider sandbox
 # Install sshpod (or grab a prebuilt binary / .deb / .rpm from /install)
 cargo install sshpod --locked
 
-# 1. Register local rootless Podman and clone the example repo
+# 1. Register local rootless Podman
 sshpod provider add local --type local
-git clone https://github.com/sshpod/test.git sshpod-test
-cd sshpod-test
 
-# 2. Build/start the container (needs @devcontainers/cli >= 0.92.0 for Features) and open a shell
-sshpod up sshpod-test --provider local \
+# 2. Clone and start directly from Git (no manual git clone needed; needs @devcontainers/cli >= 0.92.0 for Features)
+sshpod up git@github.com:sshpod/test.git --provider local --name sshpod-test \
   --allow cap-add:NET_RAW \
   --allow selinux-label-disable \
   --allow raw-run-args
+
+# 3. Open an interactive shell inside the workspace
 sshpod ssh sshpod-test --provider local
 ```
 

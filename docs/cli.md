@@ -74,25 +74,28 @@ sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>]
 
 | Argument / Flag | Meaning |
 | --- | --- |
-| `<WORKSPACE_OR_URL>` | A workspace name, or a Git URL to clone on an SSH provider. A URL supplies the workspace name from the repository basename. |
+| `<WORKSPACE_OR_URL>` | A workspace name, or a Git URL to clone into a managed checkout on a local or SSH provider. A URL supplies the workspace name from the repository basename. |
 | `--provider <NAME>` | Provider target to use. |
 | `--config <PATH>` | Select a discovered `devcontainer.json` by workspace-relative path. Saved with the target. |
-| `--repo <URL>` | Git repository to clone on an SSH provider. Defaults to the current checkout's `remote.origin.url`. |
+| `--repo <URL>` | Git repository to clone into a managed checkout on a local or SSH provider. On SSH, defaults to the current checkout's `remote.origin.url`. |
 | `--name <WORKSPACE>` | Workspace name when the positional argument is a Git URL. Use it to create several targets from one repository. |
-| `--ref <REF>` | Branch, tag, full commit ID, or published `refs/` name such as `refs/pull/123/head` for a new SSH checkout. Defaults to the remote default branch. |
-| `--subdir <PATH>` | Checkout-relative workspace root of a new SSH Git checkout, such as `services/api`. Defaults to the checkout root; fixed once saved. |
+| `--ref <REF>` | Branch, tag, full commit ID, or published `refs/` name such as `refs/pull/123/head` for a new managed Git checkout. Defaults to the remote default branch. |
+| `--subdir <PATH>` | Checkout-relative workspace root of a new managed Git checkout, such as `services/api`. Defaults to the checkout root; fixed once saved. |
 | `--allow <SETTING>` | Approve one runtime setting for this invocation. Repeatable; requires explicit `--provider`. Never saved. |
 | `--forward-agent`, `--no-forward-agent` | Override the provider's agent setting. Explicit forwarding enables the mount for a new container (standalone or Compose) and grants pending startup hooks and dotfiles access to the agent. |
 
-On a local provider, the first `up` binds the workspace name to the current
-directory and bind-mounts it. On an SSH provider, the first `up` clones the
-repository on the host, checks out the requested ref (or the default branch),
-and discovers the Dev Container configuration there. Later starts reuse that
-checkout and its edits. See [Git refs, submodules, and subdirectories](/providers#how-a-remote-workspace-is-materialized)
+On a local provider without a Git URL or `--repo`, the first `up` binds the
+workspace name to the current directory and bind-mounts it. When given a Git URL
+or `--repo` (on either a local or SSH provider), the first `up` clones the
+repository into `~/.local/share/sshpod/workspaces/`, checks out the requested
+ref (or the default branch), and discovers the Dev Container configuration
+there. Later starts reuse that checkout and its edits. See
+[Git refs, submodules, and subdirectories](/providers#how-a-remote-workspace-is-materialized)
 for selection and checkout restrictions.
 
 ```sh
 sshpod up myproject --provider local
+sshpod up https://example.com/project.git --provider local
 sshpod up https://example.com/project.git --provider vm
 sshpod up https://example.com/project.git --provider vm --name project-review --ref refs/pull/123/head
 ```
@@ -151,12 +154,13 @@ The writable container layer is discarded. Bind-mounted files, the provider
 checkout, named volumes, and the workspace's other targets are kept. If the
 container is already missing, `delete` clears the remaining binding.
 
-`--purge` also removes the provider checkout of a standalone SSH workspace, but
-only when sshpod cloned it itself (it holds the checkout's creation receipt) and
-the checkout is ordinary. sshpod keeps the checkout, and says why, when it was
-reused or supplied by you, belongs to a Compose or local workspace, is used by
-another container or binding, or contains unreadable directories, special files,
-nested mounts, linked worktrees or extra Git directories. Volumes are always kept.
+`--purge` also removes the managed Git checkout of a standalone local or SSH
+workspace, but only when sshpod cloned it itself (it holds the checkout's
+creation receipt) and the checkout is ordinary. sshpod keeps the checkout, and
+says why, when it was reused or supplied by you (including directory-bound local
+workspaces), belongs to a Compose workspace, is used by another container or
+binding, or contains unreadable directories, special files, nested mounts,
+linked worktrees or extra Git directories. Volumes are always kept.
 
 Uncommitted, unpushed or unverifiable work needs you to type `yes` at the
 terminal; without a terminal the purge stops. `--force` skips only that Git

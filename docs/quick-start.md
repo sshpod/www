@@ -1,79 +1,123 @@
 # Quick Start
 
-This page takes a project that already has a `devcontainer.json` and gets its
-container running, first with local Podman and then on a remote host over SSH.
+This page takes a repository that already has a `devcontainer.json` and launches
+its container—first locally with Podman and then on a remote Linux host over
+SSH—without having to clone and manage checkouts by hand on your workstation.
 
 You need `sshpod` on your machine ([install](/install)), Podman wherever the
-container should run, and Git plus OpenSSH for the remote workflow.
+container should run, Git for managed checkouts, and OpenSSH for remote
+providers.
 
-::: tip Try it with the ready-to-run example workspace
-The [`sshpod/test`](https://github.com/sshpod/test) example exercises rootless
-Podman, writable checkouts, lifecycle hooks, and dotfiles. Review its settings
-with `sshpod check --provider local` before starting it.
+## Keep your code in Git, run the pod anywhere
+
+With sshpod, the source of truth stays in Git (for example
+`git@github.com:sshpod/test.git` or `https://github.com/sshpod/test.git`). You
+do not need to clone the repository manually on your laptop first: pass the Git
+URL directly to `sshpod up`, and sshpod clones it into a managed checkout under
+`~/.local/share/sshpod/workspaces/` on whichever provider you pick—`local` or
+`ssh`.
+
+- Need a quick local container on your laptop or Linux workstation? Point
+  `sshpod up <git-url>` at a **`local`** provider.
+- Need heavier compute, always-on sessions, or zero source code on your laptop?
+  Run the exact same command against an **`ssh`** provider, then attach with
+  [Herdr](https://herdr.dev) so your terminal and agent sessions survive closing
+  or powering off your workstation.
+
+::: tip Ready-to-run example repository
+The [`sshpod/test`](https://github.com/sshpod/test) repository exercises
+rootless Podman, Dev Container Features (requires `@devcontainers/cli >= 0.92.0`
+on the provider), writable checkouts, lifecycle hooks, and dotfiles. Passing its
+explicit `--allow` grants lets you test both providers below immediately.
 :::
 
 ## Local workspace
 
-Register a local provider, clone or enter a project with a `devcontainer.json`,
-and start its workspace:
+### Start directly from Git
+
+Register a local provider once, then launch `git@github.com:sshpod/test.git`
+from any directory without running `git clone` yourself:
 
 ```sh
 sshpod provider add local --type local
 
-git clone https://example.com/project.git myproject
-cd myproject
-sshpod up myproject --provider local
-sshpod status myproject --provider local
+sshpod up git@github.com:sshpod/test.git --provider local --name sshpod-test \
+  --allow cap-add:NET_RAW \
+  --allow selinux-label-disable \
+  --allow raw-run-args
+sshpod status sshpod-test --provider local
 ```
 
-The first `up` associates the logical workspace name `myproject` with the current
-directory and stores that binding in the [configuration file](/config). Later
-commands can run from anywhere.
+sshpod clones the repository into
+`~/.local/share/sshpod/workspaces/sshpod-test-local.<hash>`, runs its Dev
+Container build and lifecycle hooks, and binds the workspace name `sshpod-test`.
+Later commands work from any directory.
 
-Open an interactive shell inside the container, or run a single command without
-a shell:
+Open an interactive shell inside the container, run a single command, or
+fast-forward a clean managed checkout:
 
 ```sh
+sshpod ssh sshpod-test --provider local
+sshpod exec sshpod-test --provider local -- ./scripts/smoke
+sshpod pull sshpod-test --provider local
+```
+
+### Or bind an existing local checkout
+
+If you already cloned a project locally and want edits on the host to appear
+live in the container, omit the URL and run `up` from the project root:
+
+```sh
+git clone git@github.com:your-org/project.git myproject
+cd myproject
+sshpod up myproject --provider local
 sshpod ssh myproject --provider local
-sshpod exec myproject --provider local -- pwd
 ```
 
 `sshpod` with no subcommand is the same as `sshpod list`:
 
 ```text
-WORKSPACE | PROVIDERS | STATUS
-----------+-----------+--------------
-myproject | local     | running:local
+WORKSPACE   | PROVIDERS | STATUS
+------------+-----------+--------------
+sshpod-test | local     | running:local
 ```
 
 Containers are named deterministically per workspace and provider, so the
-container above uses `sshpod-myproject-local.<hash>` and carries the labels
+container above uses `sshpod-sshpod-test-local.<hash>` and carries the labels
 `sshpod.managed`, `sshpod.workspace`, and `sshpod.provider`. Ordinary `podman ps`
 finds it. [`status`](/cli#status) shows the exact recorded name.
 
 When you are done working:
 
 ```sh
-sshpod down myproject --provider local     # stop, keeping container and volumes
-sshpod delete myproject --provider local   # remove container; keep checkout and volumes
+sshpod down sshpod-test --provider local            # stop, keeping container and volumes
+sshpod delete sshpod-test --provider local          # remove container; keep checkout and volumes
+sshpod delete sshpod-test --provider local --purge  # also remove a managed Git checkout
 ```
 
 `down` stops the container without deleting it, so the next `up` restarts the
 same one. `delete` removes the container and its local target binding while
-keeping your Git checkout and named volumes intact.
+keeping your checkout and named volumes intact. Add `--purge` to also remove a
+managed Git checkout that sshpod cloned itself; user-supplied local directories
+are always kept.
 
-## Remote workspace over SSH
+## Remote workspace over SSH (with Herdr persistence)
 
 Configure an OpenSSH host, `user@address`, or `~/.ssh/config` alias — anything
-that already works with `ssh my-server` works here:
+that already works with `ssh my-server` works here. Then run the exact same
+repository on the remote Linux host without keeping any local checkout on your
+laptop:
 
 ```sh
 sshpod provider add sandbox --type ssh --host my-server
 sshpod doctor --provider sandbox
 
-sshpod up https://example.com/myproject.git --provider sandbox
-sshpod status myproject --provider sandbox
-sshpod ssh myproject --provider sandbox
+sshpod up git@github.com:sshpod/test.git --provider sandbox --name sshpod-test \
+  --allow cap-add:NET_RAW \
+  --allow selinux-label-disable \
+  --allow raw-run-args
+sshpod status sshpod-test --provider sandbox
+sshpod ssh sshpod-test --provider sandbox
 ```
 
 On the first start, sshpod clones the repository on `sandbox` and discovers the
@@ -87,14 +131,42 @@ URL altogether to reuse `remote.origin.url`. The remote host needs read access
 to the repository. New checkouts initialize supported submodules recursively.
 
 Later starts reuse the remote checkout and its local edits. Use
-`sshpod ssh myproject --provider sandbox --start` to start a stopped target (or
+`sshpod ssh sshpod-test --provider sandbox --start` to start a stopped target (or
 resume pending setup) and attach in one step. SSH options, identities, proxy
 jumps, and hostnames remain in `~/.ssh/config`; sshpod invokes the system `ssh`
 command and does not implement or duplicate SSH configuration.
 
-Client disconnection leaves the workspace running; `down` explicitly stops it.
-Use `sshpod pull myproject --provider sandbox` to fast-forward a clean running
-checkout. Detached or diverged branches need manual Git work. See
+### Keep sessions open after powering off your laptop with Herdr
+
+A running remote pod stays up when your laptop sleeps, disconnects, or powers
+off—`sshpod` only stops it when you run `sshpod down`. Pair it with
+[Herdr](https://herdr.dev) so interactive shells and coding agents stay alive
+and reconnect automatically when you come back:
+
+- **Connect Herdr directly into the container** (when the container runs an SSH
+  server and `socat`; see [OpenSSH & Editors](/openssh#prepare-the-workspace)):
+
+```sh
+sshpod ssh-config sshpod-test --provider sandbox --forward-agent >> ~/.ssh/config
+herdr machine add sshpod-test.sandbox.sshpod
+```
+
+- **Or connect Herdr to the remote Linux host** (works immediately even when
+  the container does not run `sshd`):
+
+```sh
+herdr machine add my-server
+```
+
+Open a Herdr pane on `my-server` and attach to the running container (for
+example with `podman exec -it` or `sshpod ssh` if sshpod is also installed on
+the host). Your panes and processes keep running on the remote host while your
+workstation is powered off. See [Remote AI agents](/agents) for the full
+persistent-agent workflow with secrets and agent forwarding.
+
+Use `sshpod pull sshpod-test --provider sandbox` to fast-forward a clean running
+checkout, and `sshpod delete sshpod-test --provider sandbox --purge` when you
+want to remove both the container and the managed remote checkout. See
 [Git workspace details](/providers#how-a-remote-workspace-is-materialized).
 
 ::: info Remote source options

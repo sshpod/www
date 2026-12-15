@@ -83,8 +83,8 @@ its workspaces has an unfinished rebuild (recover it with
 Provider and workspace names must be 1–48 characters of lowercase letters,
 digits, `.`, `_`, or `-`, and must start with a letter or digit.
 
-New containers use `sshpod-<workspace>-<provider>.<hash>`; SSH Git checkouts use
-`~/.local/share/sshpod/workspaces/<workspace>-<provider>.<hash>`. The readable
+New containers use `sshpod-<workspace>-<provider>.<hash>`; managed Git checkouts
+(local or SSH) use `~/.local/share/sshpod/workspaces/<workspace>-<provider>.<hash>`. The readable
 portion keeps the first 15 sanitized characters of each name. The hash is the
 first 24 hexadecimal digits of a SHA-256 over the exact workspace and provider
 names, so punctuation differences produce separate resources.
@@ -118,15 +118,19 @@ Non-interactive callers must pass `--provider` so scripts stay deterministic:
 sshpod up myproject --provider sandbox
 ```
 
-## How a remote workspace is materialized
+## How a managed Git workspace is materialized {#how-a-remote-workspace-is-materialized}
 
-On an SSH provider, pass a Git URL to `sshpod up`, use `--repo <URL>`, or omit
-the URL inside a local Git checkout to use `remote.origin.url`. The repository
-basename supplies the workspace name; use `--name` for several workspaces from
-one repository. The provider must already have read access. A target may also
-use an existing absolute provider directory; see [workspace targets](/config#workspaces).
+On either a local or SSH provider, pass a Git URL to `sshpod up` or use
+`--repo <URL>` to clone directly into `~/.local/share/sshpod/workspaces/`. On an
+SSH provider, omitting the URL inside a local Git checkout also reuses
+`remote.origin.url`. The repository basename supplies the workspace name; use
+`--name` for several workspaces from one repository. The provider must already
+have read access. A local target without a URL binds the current directory, and
+an SSH target may also use an existing absolute provider directory; see
+[workspace targets](/config#workspaces).
 
 ```sh
+sshpod up https://example.com/project.git --provider local
 sshpod up https://example.com/project.git --provider sandbox
 sshpod up review --provider sandbox --repo https://example.com/project.git --ref feature/api
 ```
@@ -158,7 +162,7 @@ it in the YAML file.
 
 ### Submodules
 
-New SSH checkouts initialize all submodules recursively at their recorded
+New managed Git checkouts initialize all submodules recursively at their recorded
 commits before publishing the checkout. This includes configuration and build
 inputs inside submodules. Only `http`, `https`, `ssh`, and `git` transports
 are allowed; local paths, `file://`, and `ext::` are refused. Provider-local
@@ -178,7 +182,7 @@ new checkout. Local providers use the checkout you already have.
 
 ### Workspace subdirectories
 
-For an SSH Git monorepo, select a workspace root inside the checkout:
+For a managed Git monorepo (local or SSH), select a workspace root inside the checkout:
 
 ```sh
 sshpod up https://example.com/project.git --provider sandbox --name api --subdir services/api
@@ -192,7 +196,7 @@ from that directory in a local clone to see the required `--subdir` value.
 
 The value must be a literal relative path, at most 1024 bytes, with no empty,
 `.`, `..`, or `.git` components or control characters. One trailing slash is
-removed. Local providers, absolute remote sources, and Compose reject
+removed. Directory-bound local targets, absolute remote sources, and Compose reject
 `--subdir`. Once saved, it is fixed; use another workspace name for a different
 subdirectory. Omitting it or repeating the same value reuses the selection.
 
@@ -211,9 +215,10 @@ repository and requires that full read-write mount.
 
 ### Refresh and persist
 
-[`sshpod pull`](/cli#pull) fast-forwards a clean running SSH checkout from its
-current branch's upstream. It runs Git inside the container as the workspace
-user. Detached or diverged branches need manual Git work.
+[`sshpod pull`](/cli#pull) fast-forwards a clean running managed Git checkout
+(local or SSH) from its current branch's upstream. It runs Git inside the
+container as the workspace user. Detached or diverged branches need manual Git
+work.
 
 A running workspace survives client disconnection. `shutdownAction: none` is
 accepted; `down` explicitly stops it. On systemd providers, `doctor --provider`

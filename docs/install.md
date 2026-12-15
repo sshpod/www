@@ -17,7 +17,7 @@ On the machine where containers run — your laptop for a `local` provider, the
 remote host for an `ssh` provider:
 
 - Podman, or another Podman-compatible CLI (configurable per provider)
-- Git, if the workspace source is cloned there (plus `flock`, `mktemp`, `mv -nT`, `xargs -0`, `sed`, and `cut` for SSH checkouts and submodules)
+- Git, if the workspace source is cloned there (plus `flock`, `mktemp`, `mv -nT`, `xargs -0`, `sed`, and `cut` for managed Git checkouts and submodules)
 - Coreutils `timeout` and `head` for configuration reads on SSH providers
 - Podman 4.3 or newer for automatic rootless user mapping, with effective subordinate UID and GID ranges
 - A `podman compose` backend (optional — only needed for [Compose workspaces](/compose))

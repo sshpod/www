@@ -48,7 +48,7 @@ cargo install --path . --locked
 
 ## Prebuilt binaries
 
-Each release attaches a `sshpod-<version>-<target>.tar.gz` archive for four
+Each release attaches a `sshpod-<version>-<target>.tar.gz` archive for three
 targets. Download them from the
 [latest release](https://github.com/sshpod/sshpod/releases/latest):
 
@@ -56,7 +56,6 @@ targets. Download them from the
 | --- | --- |
 | Linux x86-64 | `x86_64-unknown-linux-musl` |
 | Linux ARM64 | `aarch64-unknown-linux-musl` |
-| macOS Intel | `x86_64-apple-darwin` |
 | macOS Apple Silicon | `aarch64-apple-darwin` |
 
 Linux builds are statically linked against musl, so they have no libc

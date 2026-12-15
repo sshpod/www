@@ -133,7 +133,7 @@ client: "Your Machine" {
     class: runtime
   }
 
-  tools -> proxy: "stdio (~/.ssh/config)" {
+  tools -> proxy: "Include ~/.ssh/sshpod\n(ProxyCommand stdio)" {
     class: primary-edge
   }
 }
@@ -147,11 +147,11 @@ transport: "Provider" {
   }
 }
 
-workspace: "Workspace Container  (no custom agent)" {
+workspace: "Workspace Container  (openssh-server in image · no custom agent)" {
   class: group
   direction: down
 
-  stdio: "sshd -i  (--stdio, recommended)\nOn-demand OpenSSH over stdio\nNo daemon · No socat · No TCP port" {
+  stdio: "sshd -i  (default --stdio)\nNeeds openssh-server package in image\nNo daemon · No socat · No TCP port" {
     class: container
   }
 
@@ -170,7 +170,7 @@ workspace: "Workspace Container  (no custom agent)" {
   stdio -> hostkey: "reads / creates once" {
     class: subtle-edge
   }
-  stdio -> shell: "pubkey auth · ForwardAgent" {
+  stdio -> shell: "authorized_keys · ForwardAgent · SSHPOD* env" {
     class: recommended-edge
   }
   loopback -> shell: "pubkey auth" {

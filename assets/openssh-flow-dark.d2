@@ -1,6 +1,6 @@
 # Dark-mode palette override for openssh-flow.d2
 # Render with:
-#   d2 --layout elk --pad 20 --elk-nodeNodeBetweenLayers 60 --elk-padding "[top=46,left=30,bottom=30,right=30]" --theme 200 assets/openssh-flow-dark.d2 docs/public/openssh-flow-dark.svg
+#   d2 --layout dagre --pad 24 --theme 200 assets/openssh-flow-dark.d2 docs/public/openssh-flow-dark.svg
 ...@openssh-flow.d2
 
 classes: {
@@ -55,6 +55,17 @@ classes: {
       font-color: "#EDF4FF"
       border-radius: 10
       font-size: 15
+    }
+  }
+  provider: {
+    style: {
+      fill: "#0F2B47"
+      stroke: "#6FB6FF"
+      stroke-width: 2
+      font-color: "#EDF4FF"
+      border-radius: 12
+      bold: true
+      font-size: 16
     }
   }
   container: {

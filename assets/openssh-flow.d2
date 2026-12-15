@@ -1,6 +1,6 @@
 # Render with:
-#   d2 --layout elk --pad 20 --elk-nodeNodeBetweenLayers 60 --elk-padding "[top=46,left=30,bottom=30,right=30]" assets/openssh-flow.d2 docs/public/openssh-flow.svg
-#   d2 --layout elk --pad 20 --elk-nodeNodeBetweenLayers 60 --elk-padding "[top=46,left=30,bottom=30,right=30]" --theme 200 assets/openssh-flow-dark.d2 docs/public/openssh-flow-dark.svg
+#   d2 --layout dagre --pad 24 assets/openssh-flow.d2 docs/public/openssh-flow.svg
+#   d2 --layout dagre --pad 24 --theme 200 assets/openssh-flow-dark.d2 docs/public/openssh-flow-dark.svg
 direction: down
 
 style: {
@@ -59,6 +59,17 @@ classes: {
       font-color: "#162033"
       border-radius: 10
       font-size: 15
+    }
+  }
+  provider: {
+    style: {
+      fill: "#E4F0FD"
+      stroke: "#0B6FD1"
+      stroke-width: 2
+      font-color: "#0F172A"
+      border-radius: 12
+      bold: true
+      font-size: 16
     }
   }
   container: {
@@ -133,25 +144,21 @@ client: "Your Machine" {
     class: runtime
   }
 
-  tools -> proxy: "Include ~/.ssh/sshpod\n(ProxyCommand stdio)" {
+  tools -> proxy: "Include ~/.ssh/sshpod\n(ProxyCommand --stdio)" {
     class: primary-edge
   }
 }
 
-transport: "Provider" {
-  class: group
-  direction: down
-
-  exec: "podman exec -i\nLocal or over system ssh" {
-    class: runtime
-  }
+provider: "Provider (local or SSH host)\npodman exec -i" {
+  class: provider
 }
 
 workspace: "Workspace Container  (openssh-server in image · no custom agent)" {
   class: group
+  label.near: bottom-center
   direction: down
 
-  stdio: "sshd -i  (default --stdio)\nNeeds openssh-server package in image\nNo daemon · No socat · No TCP port" {
+  stdio: "sshd -i  (default --stdio)\nEnd-to-end OpenSSH over stdio\nNo daemon · No socat · No TCP port" {
     class: container
   }
 
@@ -170,7 +177,7 @@ workspace: "Workspace Container  (openssh-server in image · no custom agent)" {
   stdio -> hostkey: "reads / creates once" {
     class: subtle-edge
   }
-  stdio -> shell: "authorized_keys · ForwardAgent · SSHPOD* env" {
+  stdio -> shell: "authorized_keys · ForwardAgent\nSetEnv SSHPOD* env" {
     class: recommended-edge
   }
   loopback -> shell: "pubkey auth" {
@@ -178,22 +185,22 @@ workspace: "Workspace Container  (openssh-server in image · no custom agent)" {
   }
 }
 
-client.proxy -> transport.exec: "binary SSH stream" {
+client.proxy -> provider: "end-to-end SSH stream" {
   class: primary-edge
 }
 
-client.direct -> transport.exec: "direct session" {
+client.direct -> provider: "direct session" {
   class: dashed-edge
 }
 
-transport.exec -> workspace.stdio: "--stdio" {
+provider -> workspace.stdio: "--stdio (default)" {
   class: recommended-edge
 }
 
-transport.exec -> workspace.loopback: "--port <N>" {
+provider -> workspace.loopback: "--port <N>" {
   class: dashed-edge
 }
 
-transport.exec -> workspace.shell: "sshpod ssh / exec" {
+provider -> workspace.shell: "sshpod ssh / exec" {
   class: dashed-edge
 }

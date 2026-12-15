@@ -1,0 +1,199 @@
+# Render with:
+#   d2 --layout elk --pad 20 --elk-nodeNodeBetweenLayers 60 --elk-padding "[top=46,left=30,bottom=30,right=30]" assets/openssh-flow.d2 docs/public/openssh-flow.svg
+#   d2 --layout elk --pad 20 --elk-nodeNodeBetweenLayers 60 --elk-padding "[top=46,left=30,bottom=30,right=30]" --theme 200 assets/openssh-flow-dark.d2 docs/public/openssh-flow-dark.svg
+direction: down
+
+style: {
+  fill: transparent
+}
+
+classes: {
+  group: {
+    style: {
+      fill: "#F8FAFC"
+      stroke: "#CBD5E1"
+      stroke-width: 2
+      font-color: "#0F172A"
+      border-radius: 14
+      bold: true
+      font-size: 18
+    }
+  }
+  group-accent: {
+    style: {
+      fill: "#F4F8FF"
+      stroke: "#93C5FD"
+      stroke-width: 2
+      font-color: "#0F172A"
+      border-radius: 14
+      bold: true
+      font-size: 18
+    }
+  }
+  cli: {
+    style: {
+      fill: "#0B6FD1"
+      stroke: "#0A5AA8"
+      stroke-width: 2
+      font-color: "#FFFFFF"
+      border-radius: 12
+      bold: true
+      font-size: 17
+    }
+  }
+  config: {
+    style: {
+      fill: "#FFFFFF"
+      stroke: "#94A3B8"
+      stroke-width: 2
+      font-color: "#334155"
+      border-radius: 10
+      font-size: 15
+    }
+  }
+  runtime: {
+    style: {
+      fill: "#E4F0FD"
+      stroke: "#0B6FD1"
+      stroke-width: 2
+      font-color: "#162033"
+      border-radius: 10
+      font-size: 15
+    }
+  }
+  container: {
+    style: {
+      fill: "#E6F7EF"
+      stroke: "#10B981"
+      stroke-width: 2
+      font-color: "#064E3B"
+      border-radius: 10
+      bold: true
+      font-size: 16
+    }
+  }
+  volume: {
+    style: {
+      fill: "#FEF3C7"
+      stroke: "#D97706"
+      stroke-width: 2
+      font-color: "#78350F"
+      border-radius: 10
+      font-size: 14
+    }
+  }
+  primary-edge: {
+    style: {
+      stroke: "#0B6FD1"
+      stroke-width: 2
+      font-color: "#1E3A5F"
+      font-size: 14
+    }
+  }
+  recommended-edge: {
+    style: {
+      stroke: "#10B981"
+      stroke-width: 3
+      font-color: "#065F46"
+      font-size: 14
+      bold: true
+    }
+  }
+  dashed-edge: {
+    style: {
+      stroke: "#64748B"
+      stroke-width: 2
+      stroke-dash: 5
+      font-color: "#475569"
+      font-size: 14
+    }
+  }
+  subtle-edge: {
+    style: {
+      stroke: "#D97706"
+      stroke-width: 2
+      stroke-dash: 4
+      font-color: "#92400E"
+      font-size: 13
+    }
+  }
+}
+
+client: "Your Machine" {
+  class: group-accent
+  direction: down
+
+  tools: "OpenSSH · Herdr · Editor\nssh demo.vm.sshpod" {
+    class: config
+  }
+  proxy: "sshpod ssh-proxy\nProxyCommand bridge" {
+    class: cli
+  }
+  direct: "sshpod ssh / exec\nDirect PTY & filtered agent" {
+    class: runtime
+  }
+
+  tools -> proxy: "stdio (~/.ssh/config)" {
+    class: primary-edge
+  }
+}
+
+transport: "Provider" {
+  class: group
+  direction: down
+
+  exec: "podman exec -i\nLocal or over system ssh" {
+    class: runtime
+  }
+}
+
+workspace: "Workspace Container  (no custom agent)" {
+  class: group
+  direction: down
+
+  stdio: "sshd -i  (--stdio, recommended)\nOn-demand OpenSSH over stdio\nNo daemon · No socat · No TCP port" {
+    class: container
+  }
+
+  hostkey: "Named Volume\n~/.local/state/sshpod-sshd\nPersistent Ed25519 host key" {
+    class: volume
+  }
+
+  loopback: "Loopback Relay  (--port)\nsocat / BusyBox nc → 127.0.0.1:<port>\nIsolated network namespace required" {
+    class: config
+  }
+
+  shell: "Shell · SFTP · Herdr / tmux\nPersistent coding agents" {
+    class: container
+  }
+
+  stdio -> hostkey: "reads / creates once" {
+    class: subtle-edge
+  }
+  stdio -> shell: "pubkey auth · ForwardAgent" {
+    class: recommended-edge
+  }
+  loopback -> shell: "pubkey auth" {
+    class: dashed-edge
+  }
+}
+
+client.proxy -> transport.exec: "binary SSH stream" {
+  class: primary-edge
+}
+
+client.direct -> transport.exec: "direct session" {
+  class: dashed-edge
+}
+
+transport.exec -> workspace.stdio: "--stdio" {
+  class: recommended-edge
+}
+
+transport.exec -> workspace.loopback: "--port <N>" {
+  class: dashed-edge
+}
+
+transport.exec -> workspace.shell: "sshpod ssh / exec" {
+  class: dashed-edge
+}

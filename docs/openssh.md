@@ -1,8 +1,22 @@
 # OpenSSH and editors
 
 `sshpod ssh` opens a shell in any running workspace without extra setup. When
-you want a regular OpenSSH client, or an editor with Remote SSH support, run an
-SSH server inside the workspace and let sshpod relay to it.
+you want a regular OpenSSH client, [Herdr](https://herdr.dev), or an editor
+with Remote SSH support, connect over OpenSSH directly—without installing a
+custom agent inside the container.
+
+<img class="d2-diagram d2-light" src="/openssh-flow.svg" alt="OpenSSH connection flows in sshpod: direct sshpod ssh/exec, recommended ProxyCommand ssh-proxy --stdio starting sshd -i with a persistent host-key volume, and legacy --port loopback relay" />
+<img class="d2-diagram d2-dark" src="/openssh-flow-dark.svg" alt="OpenSSH connection flows in sshpod: direct sshpod ssh/exec, recommended ProxyCommand ssh-proxy --stdio starting sshd -i with a persistent host-key volume, and legacy --port loopback relay" />
+
+Choose between two OpenSSH transports:
+
+- **Native OpenSSH stdio (`--stdio`, recommended):** each connection starts
+  `sshd -i` as the workspace user directly over container standard input and
+  output. No background daemon, no `socat` or BusyBox `nc`, and no listening
+  TCP port—works with `--network=host` on both local and SSH providers.
+- **Loopback relay (`--port`):** relays stdio via `socat` or BusyBox `nc` to an
+  SSH daemon already listening on container loopback inside an isolated network
+  namespace.
 
 ## Client agent in workspace commands
 
@@ -46,24 +60,78 @@ signing through the relay because it connects to the agent as a local client.
 
 ## Prepare the workspace
 
-Configure the server's login user, authorized keys, and persistent host keys in
-your image or project setup. The server can listen on container loopback. The
+### Start OpenSSH over stdio (`--stdio`)
+
+Install `openssh-server` in the workspace image and add your client public key
+to the login user's `~/.ssh/authorized_keys` (`0600`, inside a `0700` `~/.ssh`
+directory). No background `sshd` process, `socat`, BusyBox `nc`, or exposed
+port is required.
+
+To copy the public keys from your local SSH agent into a running workspace
+(public keys only; never private keys):
+
+```sh
+ssh-add -L | sshpod exec demo --provider vm -- \
+  sh -c 'umask 077 && mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" && cat > "$HOME/.ssh/authorized_keys" && chmod 600 "$HOME/.ssh/authorized_keys"'
+```
+
+By default `--stdio` runs `sshd -i` with public-key authentication only,
+`internal-sftp`, agent forwarding support, and an Ed25519 host key generated
+once in `${XDG_STATE_HOME:-$HOME/.local/state}/sshpod-sshd`. To keep the same
+host identity across `sshpod rebuild` (so `known_hosts` and Herdr never hit a
+changed key), mount a named volume at that directory in `devcontainer.json`:
+
+```json
+{
+  "mounts": [
+    "type=volume,source=demo-sshd-state,target=/home/developer/.local/state/sshpod-sshd"
+  ]
+}
+```
+
+Ensure the session user owns and can write to `/home/developer/.local`,
+`.local/state`, and `sshpod-sshd` (for example in the `Dockerfile` or
+`postCreateCommand`; see
+[named volumes under non-root home directories](/devcontainer#named-volumes-under-non-root-home-directories)).
+If your image uses a different home directory or sets `XDG_STATE_HOME`, adjust
+the mount target to match.
+
+To supply your own `sshd_config`, pass `--stdio --sshd-config /etc/ssh/workspace_sshd_config`
+with an absolute path inside the container. In that mode the configuration file
+and its host keys must be readable by the workspace session user, and your
+project manages host-key persistence.
+
+### Relay to a running SSH server (`--port`)
+
+Without `--stdio`, sshpod relays to port `22` on container loopback by default
+(or the port passed to `--port`). Configure the listening daemon, login user,
+authorized keys, and persistent host keys in your image or project setup. The
 container also needs `socat` or BusyBox `nc` for the stdio relay. Keep host keys
 across rebuilds so clients do not see a changed key.
 
 ## Generate a host entry
 
+Recommended (`--stdio`):
+
 ```sh
 sshpod up demo --provider vm
+sshpod ssh-config demo --provider vm --stdio --user developer --check
+```
+
+Or for a container already running a loopback SSH daemon (`--port`):
+
+```sh
 sshpod ssh-config demo --provider vm --port 2222 --user developer --check
 ```
 
 Add the printed `Host` entry to the OpenSSH configuration your client uses,
 before broader matching entries (OpenSSH keeps the first value it reads). Then
-connect with the alias exactly as printed:
+connect with the alias exactly as printed, or register it in Herdr or your
+editor:
 
 ```sh
 ssh demo.vm.sshpod
+herdr machine add demo.vm.sshpod
 ```
 
 Use the same alias in your editor. The entry calls sshpod by its absolute path,
@@ -72,24 +140,26 @@ if you move the binary or an upgrade removes the referenced executable.
 Regenerate entries for targets with dots or underscores in their names, and
 always use the alias printed by the current command.
 
-`--check` verifies that the running workspace's relay receives an SSH
-identification line before printing the entry. It uses non-interactive SSH on
-providers, stops after 30 seconds, and does not authenticate as the container
+`--check` verifies that the running workspace's OpenSSH connection receives an
+SSH identification line before printing the entry. It uses non-interactive SSH
+on providers, stops after 30 seconds, and does not authenticate as the container
 user. Authentication and host-key verification are done by your OpenSSH client
-and the container's SSH server.
+and the container's OpenSSH server.
 
 ## Relay networking
 
-The relay requires an observed separate container network namespace.
-`ssh-config --check` and the relay reject host networking, namespace-path joins,
-container or pod joins, and unavailable network observations before connecting.
-Named Compose networks remain usable. With host networking, use direct service
-access or a separately configured SSH tunnel. Ordinary `sshpod ssh` and
-`sshpod exec` still work through Podman exec.
+The `--port` loopback relay requires an observed separate container network
+namespace. `ssh-config --check` and `ssh-proxy --port` reject host networking,
+namespace-path joins, container or pod joins, and unavailable network
+observations before connecting. Named Compose networks remain usable. With host
+networking, use `--stdio`, direct service access, or a separately configured
+SSH tunnel. Ordinary `sshpod ssh` and `sshpod exec` also work through Podman
+exec.
 
 `--port` only selects the destination inside the container; it does not start an
-SSH server or publish a port. An unchecked `ssh-config` can print an entry for
-a host-network container, but that entry cannot relay to it.
+SSH server or publish a port. `--port` and `--stdio` are mutually exclusive. An
+unchecked `ssh-config` can print a loopback entry for a host-network container,
+but that entry cannot relay to it.
 
 ## Agent forwarding
 
@@ -98,13 +168,13 @@ inside the workspace needs your SSH agent, start a local agent, load a key, and
 opt in:
 
 ```sh
-sshpod ssh-config demo --provider vm --port 2222 --user developer --forward-agent
+sshpod ssh-config demo --provider vm --stdio --user developer --forward-agent --check
 ssh demo.vm.sshpod ssh-add -l
 ```
 
-With forwarding enabled, the OpenSSH client and the container SSH server carry
-the agent connection for that session. Only enable it for workspaces you trust
-to request signatures.
+With forwarding enabled, the OpenSSH client and the container OpenSSH server
+carry the agent connection for that session. Only enable it for workspaces you
+trust to request signatures.
 
 ## Session environment for `ssh` and `exec`
 

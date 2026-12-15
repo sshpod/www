@@ -143,11 +143,12 @@ off—`sshpod` only stops it when you run `sshpod down`. Pair it with
 [Herdr](https://herdr.dev) so interactive shells and coding agents stay alive
 and reconnect automatically when you come back:
 
-- **Connect Herdr directly into the container** (when the container runs an SSH
-  server and `socat`; see [OpenSSH & Editors](/openssh#prepare-the-workspace)):
+- **Connect Herdr directly into the container** (when the container installs
+  `openssh-server` and `~/.ssh/authorized_keys` — no background daemon or
+  `socat` needed; see [OpenSSH & Editors](/openssh#prepare-the-workspace)):
 
 ```sh
-sshpod ssh-config sshpod-test --provider sandbox --forward-agent >> ~/.ssh/config
+sshpod ssh-config sshpod-test --provider sandbox --stdio --user vscode --forward-agent --check >> ~/.ssh/config
 herdr machine add sshpod-test.sandbox.sshpod
 ```
 

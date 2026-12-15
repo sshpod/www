@@ -17,7 +17,7 @@ sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agen
 sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 sshpod secret put|rm|map|unmap|maps <workspace> ...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
-sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
 
 # Providers and diagnostics
@@ -341,21 +341,25 @@ sshpod forward myproject --close-wait 10 18080:8080
 
 ### `ssh-config`
 
-Print an OpenSSH `Host` entry that relays to an SSH server inside the workspace,
-for OpenSSH clients and editors with Remote SSH support.
+Print an OpenSSH `Host` entry for an OpenSSH server inside the workspace, for
+OpenSSH clients, [Herdr](https://herdr.dev), and editors with Remote SSH
+support.
 
 ```sh
-sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent]
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--port <PORT>` | SSH server port inside the container (default `22`). |
+| `--stdio` | Run `sshd -i` directly over container stdin/stdout. Needs `openssh-server` in the image; no background daemon, `socat`, or TCP port required. Conflicts with `--port`. |
+| `--sshd-config <PATH>` | Absolute container path to a custom `sshd_config` (requires `--stdio`). |
+| `--port <PORT>` | Relay to an SSH server already listening on this container loopback port (default `22`; requires `socat` or BusyBox `nc` and an isolated network namespace). Conflicts with `--stdio`. |
 | `--user <USER>` | OpenSSH login user inside the workspace. |
-| `--check` | Verify that the relay receives an SSH identification line before printing. |
+| `--check` | Verify that the OpenSSH connection receives an SSH identification line before printing. |
 | `--forward-agent` | Emit `ForwardAgent yes` instead of the default `ForwardAgent no`. |
 
-See [OpenSSH and editors](/openssh) for setup and agent forwarding.
+See [OpenSSH and editors](/openssh) for the connection architecture, persistent
+host-key volumes, and agent forwarding.
 
 ### `customizations`
 

@@ -62,10 +62,39 @@ signing through the relay because it connects to the agent as a local client.
 
 ### Start OpenSSH over stdio (`--stdio`)
 
-Install `openssh-server` in the workspace image and add your client public key
-to the login user's `~/.ssh/authorized_keys` (`0600`, inside a `0700` `~/.ssh`
-directory). No background `sshd` process, `socat`, BusyBox `nc`, or exposed
-port is required.
+Install `openssh-server` **inside the workspace container** (either in your
+`Dockerfile` or in `postCreateCommand`) and add your client public key to the
+login user's `~/.ssh/authorized_keys` (`0600`, inside a `0700` `~/.ssh`
+directory).
+
+::: tip Required in the container image (no daemon needed)
+`openssh-server` is only needed so `/usr/sbin/sshd` and `ssh-keygen` exist on
+disk inside the container. You do **not** need to configure, enable, or start a
+background `sshd` service, install `socat`/BusyBox `nc`, or publish a port—`sshpod`
+runs `sshd -i` on demand per connection.
+:::
+
+::: code-group
+
+```dockerfile [Debian / Ubuntu]
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssh-server \
+ && rm -rf /var/lib/apt/lists/*
+```
+
+```dockerfile [Alpine]
+RUN apk add --no-cache openssh-server
+```
+
+```dockerfile [Fedora / RHEL]
+RUN dnf install -y openssh-server && dnf clean all
+```
+
+:::
+
+If your `devcontainer.json` uses a stock `image` without a `Dockerfile`, install
+`openssh-server` in `postCreateCommand` (for example
+`sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-server`).
 
 To copy the public keys from your local SSH agent into a running workspace
 (public keys only; never private keys):

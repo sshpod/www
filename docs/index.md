@@ -50,8 +50,12 @@ cargo install sshpod --locked
 # 1. Register an existing Linux host from ~/.ssh/config (with Podman & Git)
 sshpod provider add sandbox --type ssh --host my-server
 
-# 2. Clone the example repo on the host, build/start the container, and run hooks
-sshpod up sshpod-test --provider sandbox --repo https://github.com/sshpod/test.git
+# 2. Clone the example repo on the host (needs @devcontainers/cli >= 0.92.0 for Features), build/start, and run hooks
+sshpod up sshpod-test --provider sandbox \
+  --repo https://github.com/sshpod/test.git \
+  --allow cap-add:NET_RAW \
+  --allow selinux-label-disable \
+  --allow raw-run-args
 
 # 3. Open an interactive shell inside the workspace
 sshpod ssh sshpod-test --provider sandbox
@@ -66,8 +70,11 @@ sshpod provider add local --type local
 git clone https://github.com/sshpod/test.git sshpod-test
 cd sshpod-test
 
-# 2. Build/start the container and open an interactive shell
-sshpod up sshpod-test --provider local
+# 2. Build/start the container (needs @devcontainers/cli >= 0.92.0 for Features) and open a shell
+sshpod up sshpod-test --provider local \
+  --allow cap-add:NET_RAW \
+  --allow selinux-label-disable \
+  --allow raw-run-args
 sshpod ssh sshpod-test --provider local
 ```
 

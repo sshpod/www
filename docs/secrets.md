@@ -19,10 +19,10 @@ not supported.
 
 ## Automatic mappings
 
-For image and Dockerfile workspaces, sshpod can deliver client files for you
-on every start, before any lifecycle hook runs, so `postCreateCommand` and
-later hooks can use them. Mappings live in your own sshpod configuration;
-nothing in the repository can request a client file.
+On a trusted workspace, sshpod can deliver client files for you on every start,
+before any lifecycle hook runs, so `postCreateCommand` and later hooks can use
+them. Mappings live in your own sshpod configuration; nothing in the repository
+can request a client file.
 
 ```sh
 sshpod secret map demo ~/.kube/config --to /run/sshpod-secrets/files/kubeconfig --provider vm
@@ -31,9 +31,11 @@ sshpod rebuild demo --provider vm
 sshpod secret unmap demo --to /run/sshpod-secrets/files/kubeconfig --provider vm
 ```
 
-Mapping commands are offline: they check the client file and save its
-absolute path, and never start a container or send file contents. You can also
-edit `config.yaml` directly:
+`maps` and `unmap` operate offline, and `map` is also offline for standalone
+workspaces: they check the client file and save its absolute path, without
+starting a container or sending file contents. For Compose workspaces, `map`
+verifies the dedicated `/run/sshpod-secrets` tmpfs on the running workspace
+service first. You can also edit `config.yaml` directly:
 
 ```yaml
 targetOptions:
@@ -44,10 +46,17 @@ targetOptions:
           to: /run/sshpod-secrets/files/kubeconfig
 ```
 
-When a workspace has mappings, sshpod adds its own tmpfs at
+For standalone workspaces, when mappings exist sshpod adds its own tmpfs at
 `/run/sshpod-secrets`, owned by the session user, when it creates the
-container. An existing container without it needs one `rebuild`. Each
+container. An existing standalone container without it needs one `rebuild`. Each
 destination is a unique name directly under `/run/sshpod-secrets/files/`.
+
+For Compose workspaces, declare a dedicated tmpfs at `/run/sshpod-secrets` on
+the workspace service with ownership for the session user, then run
+`sshpod secret map` while that service is running. sshpod ties the registration
+to the verified container and session user; replacing the service or changing
+the session user requires registering again. Unmapping the last entry clears the
+registration on the next `up` or warm `ssh --start`.
 
 Every `up` (even on a running workspace), `ssh --start` and `rebuild`
 delivers the whole mapped set atomically and removes files that are no longer
@@ -59,7 +68,6 @@ and `exec` do not refresh them.
 
 Files are mode `0400` in a `0500` directory. That restricts access but is
 **not immutability**: the session user can change the modes or copy the data.
-Compose workspaces keep using `secret put` below.
 
 ## Prepare the workspace
 
@@ -86,7 +94,9 @@ services:
       - /run/secrets:mode=0700,uid=1000,gid=1000
 ```
 
-[Rebuild](/cli#rebuild) an existing workspace to apply a new mount.
+[Rebuild](/cli#rebuild) an existing standalone workspace to apply a new mount;
+for Compose, preserve work in the writable layer and replace the stack with
+`delete` followed by `up`.
 
 The image needs `/bin/sh`, `cat`, `mkdir`, `ln`, `mv` with `-T`, `rm`, `rmdir`,
 `chmod` and `wc`, which BusyBox and GNU coreutils both provide. Python and tar

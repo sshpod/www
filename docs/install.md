@@ -89,7 +89,7 @@ sshpod --version
 sshpod doctor
 ```
 
-`sshpod -V` prints the package version (for example, `sshpod 0.4.0`).
+`sshpod -V` prints the package version (for example, `sshpod 0.4.1`).
 `sshpod --version` also includes the nine-character source Git commit and commit
 date in parentheses when built from Git (or the nine-character commit alone for
 packaged crates).

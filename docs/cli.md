@@ -7,14 +7,15 @@ sshpod up <workspace> [--provider <name>] [--config <path>] [--repo <url>] [--re
 sshpod up <git-url> [--provider <name>] [--config <path>] [--name <workspace>] [--ref <ref>] [--subdir <path>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
 sshpod down <workspace> [--provider <name>]
 sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
-sshpod delete <workspace> [--provider <name>]
-sshpod status <workspace> [--provider <name>] [--output text|json]
+sshpod delete <workspace> [--provider <name>] [--purge [--force]]
+sshpod status <workspace> [--provider <name>] [--secrets] [--output text|json]
 sshpod logs <workspace> [--provider <name>]
 sshpod pull <workspace> [--provider <name>]
 
 # Sessions
 sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]...
 sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
+sshpod secret put|rm|map|unmap|maps <workspace> ...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
 sshpod ssh-config <workspace> [--provider <name>] [--port <port>] [--user <user>] [--check] [--forward-agent]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
@@ -81,7 +82,7 @@ sshpod up <git-url>   [--provider <name>] [--config <path>] [--name <workspace>]
 | `--ref <REF>` | Branch, tag, full commit ID, or published `refs/` name such as `refs/pull/123/head` for a new SSH checkout. Defaults to the remote default branch. |
 | `--subdir <PATH>` | Checkout-relative workspace root of a new SSH Git checkout, such as `services/api`. Defaults to the checkout root; fixed once saved. |
 | `--allow <SETTING>` | Approve one runtime setting for this invocation. Repeatable; requires explicit `--provider`. Never saved. |
-| `--forward-agent`, `--no-forward-agent` | Override the provider's agent setting. Explicit forwarding enables the mount for a new standalone container and grants pending startup hooks and dotfiles access to the agent. |
+| `--forward-agent`, `--no-forward-agent` | Override the provider's agent setting. Explicit forwarding enables the mount for a new container (standalone or Compose) and grants pending startup hooks and dotfiles access to the agent. |
 
 On a local provider, the first `up` binds the workspace name to the current
 directory and bind-mounts it. On an SSH provider, the first `up` clones the
@@ -237,7 +238,7 @@ sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agen
 | `--start` | Start or resume the configured target and finish pending setup before attaching. |
 | `--env <NAME[=VALUE]>` | Set a variable for this session, or inherit `NAME` from the client. Repeatable. |
 | `--env-file <PATH>` | Read literal `NAME=VALUE` lines from a local file. Repeatable. |
-| `--recover` | Enter a running standalone container after a configuration parse/validation failure using its recorded session user and folder; skips project session settings and attach hooks. Cannot combine with `--start`. |
+| `--recover` | Enter a running container (standalone with automatic mapping, or Compose created with an explicit non-root numeric user) after a configuration parse/validation failure using its recorded session user and folder; skips project session settings and attach hooks. Cannot combine with `--start`. |
 
 sshpod tries the container's executable `$SHELL`, then Bash, then `/bin/sh`,
 and runs `postAttachCommand` before an ordinary shell. It uses the configured
@@ -297,9 +298,11 @@ set. `rm` removes that link and its files. Neither command starts the workspace
 or runs lifecycle hooks.
 
 `map`, `unmap` and `maps` manage [automatic mappings](/secrets#automatic-mappings)
-in your sshpod configuration, paths only. They work offline: no container is
-started and no file contents are sent. sshpod then delivers the mapped files on
-every `up`, `rebuild` and `ssh --start`, before lifecycle hooks run.
+in your sshpod configuration, paths only. `maps` and `unmap` work offline, and
+`map` works offline for standalone workspaces; for Compose, `map` verifies the
+dedicated `/run/sshpod-secrets` tmpfs on the running workspace service without
+sending file contents. sshpod then delivers the mapped files on every `up`,
+`rebuild` and `ssh --start`, before lifecycle hooks run.
 
 ### `forward`
 
@@ -451,7 +454,7 @@ or unreported mappings are `null`, while an observed empty list is `[]`.
 | Fields | Meaning |
 | --- | --- |
 | `workspace`, `provider`, `container`, `state`, `source` | Target identity and state; the same state names as `list` |
-| `devcontainer`, `git_ref`, `pending_hook`, `setup` | Selected configuration, requested ref, pending hook; setup is `complete`, `pending-hooks`, or `interrupted-rebuild` |
+| `devcontainer`, `git_ref`, `pending_hook`, `setup` | Selected configuration, requested ref, pending hook; setup is `complete`, `pending-hooks`, `interrupted-rebuild`, or `pending-purge` |
 | `subdir`, `subdir_error` | Saved subdirectory and verification error, if any; a configuration failure can preserve known container state |
 | `remote_user`, `remote_user_source`, `image_metadata` | Effective session user and source (`project`, `image metadata`, `default`, or `automatic mapping`); metadata is `recorded`, `legacy`, or `unavailable` |
 | `user_mapping` | `recorded`, `observed`, and `mismatch`; unknown or incomparable information is `null` |

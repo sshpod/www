@@ -6,7 +6,7 @@ SSH server inside the workspace and let sshpod relay to it.
 
 ## Client agent in workspace commands
 
-In a trusted standalone workspace, `sshpod ssh` and `sshpod exec` can use your
+In a trusted workspace, `sshpod ssh` and `sshpod exec` can use your
 client's SSH agent without an SSH server in the container. Enable the agent
 mount when creating the workspace, then request forwarding for each session:
 
@@ -28,8 +28,11 @@ the provider default forwards to the shell. Pass `--forward-agent` to give
 follow the same forwarding rules. Builds, host initialization, and source
 checkout do not receive the relay.
 
-Compose workspaces do not support this relay. Forwarding through an
-in-container SSH server uses the separate [OpenSSH host entry](#agent-forwarding).
+For Compose workspaces, pass `sshpod up --forward-agent` when creating the
+workspace service so sshpod binds a private agent generation to that service
+only; see [Compose workspace access](/compose#workspace-access-and-permissions).
+Forwarding through an in-container SSH server uses the separate
+[OpenSSH host entry](#agent-forwarding).
 
 The client needs a responsive agent and a user-owned `XDG_RUNTIME_DIR` with
 mode `0700`. For an SSH provider, the host must run Linux, have a user-owned
@@ -184,7 +187,9 @@ Startup probes run before the first container hook that launches a command,
 and again after dotfiles installation. The result is reused for that operation,
 never cached between commands. Local `ssh` and `exec` probe per session.
 `check` reports the effective mode and whether it was explicit or defaulted,
-but never runs the probe. Image metadata does not supply `userEnvProbe`.
+but never runs the probe. On standalone workspaces, base-image
+`devcontainer.metadata` can supply a default `userEnvProbe` when the project
+omits it (which warns and continues on failure, like the specification default).
 
 For hooks and local sessions, precedence is container environment, then probed
 variables, then `remoteEnv`, then `--env-file` and `--env`. `remoteEnv: null`
@@ -233,10 +238,16 @@ failures still fail. Both providers enforce a 1 MiB configuration limit. SSH
 reads need `timeout` and `head` on the provider and have a 30-second client
 deadline, including authentication.
 
-Recovery is refused for Compose, missing or invalid recorded folder/user
-metadata, or containers without a trustworthy automatic identity. This includes
-rootful providers, root session users, `updateRemoteUserUID: false`, explicit
-`--userns`, and older containers without the record. It never guesses a user.
+Recovery is also supported for running [Compose workspaces](/compose#workspace-access-and-permissions)
+when sshpod recorded the workspace folder and an explicit non-root numeric
+`remoteUser` or `containerUser` at service creation (requiring the same
+container ID and saved project fingerprint).
+
+Recovery is refused for missing or invalid recorded folder/user metadata, or
+containers without a trustworthy recorded identity. This includes Compose
+services without an explicit numeric non-root user, rootful providers, root
+session users, `updateRemoteUserUID: false`, explicit `--userns`, and older
+containers without the record. It never guesses a user.
 Repair the configuration on the provider if recovery is unavailable.
 `--recover` cannot be combined with `ssh --start`, and an interrupted rebuild
 must be recovered with `rebuild` first. A failed configuration load is recorded

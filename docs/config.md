@@ -81,7 +81,7 @@ A map of provider name to definition. Only `local` and `ssh` types exist.
 | `host` | `ssh` | — | OpenSSH host, `user@host`, or `~/.ssh/config` alias. Required for `ssh`. |
 | `podman` | both | `podman` | Podman-compatible executable or path used on that provider. |
 | `sshArgs` | `ssh` | `[]` | Extra connection arguments passed to the system `ssh` command. |
-| `forwardAgent` | both | `false` | Enable the agent mount and forward the client agent to standalone workspace sessions by default. Hooks and dotfiles require an explicit [forwarding flag](/openssh#client-agent-in-workspace-commands). |
+| `forwardAgent` | both | `false` | Enable the agent mount on new standalone containers and forward the client agent to sessions (including Compose services created with `up --forward-agent`) by default. Hooks and dotfiles require an explicit [forwarding flag](/openssh#client-agent-in-workspace-commands). |
 | `allow` | both | `[]` | Provider-wide runtime approvals; see below. |
 
 Because `podman` and `sshArgs` have defaults, a minimal provider needs only

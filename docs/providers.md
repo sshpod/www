@@ -236,8 +236,9 @@ mount your original agent socket. A literal public `user.signingkey` continues t
 signer Git selects, including native `ssh-keygen -Y sign -U` when a matching
 agent is available.
 
-For a standalone workspace, use the [filtered client agent](/openssh#client-agent-in-workspace-commands)
-to sign in `sshpod ssh` or `sshpod exec`.
+Use the [filtered client agent](/openssh#client-agent-in-workspace-commands)
+to sign in `sshpod ssh` or `sshpod exec` on standalone workspaces or Compose
+services created with `up --forward-agent`.
 
 If a workspace runs an SSH server and needs access to your client SSH agent,
 opt in explicitly with `sshpod ssh-config --forward-agent`; see

@@ -33,7 +33,7 @@ Strict JSONC (`//` and `/* ... */` comments) is accepted.
 | Property | Notes |
 | --- | --- |
 | `name` | Used as the workspace label. |
-| `image` | With the default `overrideCommand: true`, must provide `/bin/sh` and `sleep`. Image metadata can supply the session `remoteUser`. |
+| `image` | With the default `overrideCommand: true`, must provide `/bin/sh` and `sleep`. Base-image `devcontainer.metadata` can supply `remoteUser`, `containerUser`, `containerEnv`, `remoteEnv`, and `userEnvProbe` defaults. |
 | `build` | Configuration-relative `dockerfile` and `context`, plus `args`, `target`, `cacheFrom` (untagged Buildah cache repositories populated with `podman build --layers --cache-to`), and validated `options` (`--add-host`, `--platform`, `--label`, `--network` `none`/`default`/`private`, `--no-cache`, `--pull`). |
 | `dockerComposeFile`, `service`, `runServices` | One or more files for [Compose workspaces](/compose) on local and SSH Podman providers with a `podman compose` backend. |
 | `features`, `overrideFeatureInstallOrder` | Build-time OCI references and relative local Feature directories beneath `.devcontainer`. Requires `@devcontainers/cli` 0.92.0+ on the provider. Existing project lockfiles are enforced and kept byte-identical. [Compose Features](/compose#features) require a frozen lockfile. |
@@ -75,22 +75,44 @@ Dockerfile workspaces:
   settings. `init` is enabled if either requests it (a project `false` cannot
   cancel a Feature's `true`); capabilities and security options form canonical
   unions. The merged request needs the same [approvals](/config#runtime-approvals).
+- Standalone workspaces also apply verified Feature `remoteEnv` defaults in
+  installation order (from local Feature manifests and attributed Feature
+  entries in `devcontainer.metadata`). Each Feature can override or remove
+  (`null`) a base-image default or an earlier Feature's entry; project
+  `remoteEnv` and session overrides (`--env-file`, `--env`) take precedence.
+  Feature templates may reference `${containerEnv:NAME}`, but provider
+  environment lookups (`${localEnv:NAME}`, `${env:NAME}`) are rejected and
+  `SSHPOD*`, `REMOTE_CONTAINERS`, and `SSH_AUTH_SOCK` stay protected. Values
+  are authenticated against a digest of the built image's `devcontainer.metadata`
+  label on hooks, sessions, and `pull`.
 - sshpod checks Feature requests after the build, before user mapping or any
   workspace container change. Installers have already run at this point.
   Features cannot grant approval or select raw `runArgs`.
 - Feature mounts, entrypoints, lifecycle hooks, `privileged: true`, and other
-  runtime properties remain unsupported. Dependencies introduced through
-  `dependsOn` must also be explicitly declared by the project.
+  runtime properties remain unsupported. A local `dependsOn` dependency must be
+  declared by the project; transitive OCI `dependsOn` dependencies are supported
+  when pinned by a complete frozen `devcontainer-lock.json` (or
+  `.devcontainer-lock.json` for a dotfile config), and when a lockfile exists
+  every directly declared OCI Feature must also be present in it during both
+  `check` and `up`. Indirect Features receive the same runtime approval policy.
 - Local Feature manifests are checked as JSONC before building, including
   properties such as `waitFor` and `initializeCommand` that the builder omits
-  from metadata. `check` reports their requests; OCI Feature metadata remains
-  unresolved until the build. Omitted OCI metadata is not applied.
-- Built metadata must preserve the base-image entries followed by one entry
-  per declared Feature in installation order (and optionally a final project
-  entry). Missing, repeated, or undeclared Features, repeated keys, labels over
-  64 KiB, or more than 128 entries are refused. Applied settings are recorded
-  on the container and reported on resume; existing Feature containers need
-  a rebuild to acquire newly supported settings.
+  from metadata. `check` reports their requests and validates local `remoteEnv`;
+  OCI Feature metadata remains unresolved until the build. Omitted OCI metadata
+  is not applied.
+- Built metadata must preserve the base-image entries followed by entries for
+  direct and locked transitive Features in installation order (and optionally a
+  final project entry). A declared Feature may reuse an ID that also appears in
+  the verified base-image prefix, attributing only its newly installed entry.
+  Missing direct Features, repeated IDs after the base prefix, undeclared
+  unlocked Features, repeated keys, labels over 64 KiB, or more than 128 entries
+  are refused. Applied settings are recorded on the container and reported on
+  resume; existing Feature containers need a rebuild to acquire newly supported
+  settings.
+- When a standalone Feature build fails, sshpod reports a safe diagnostic
+  summary in the command error and in `sshpod logs` (identifying a uniquely
+  matched declared Feature when possible) while keeping raw builder output
+  private at every log level.
 - The Feature builder stages configuration in a private directory under `/tmp`
   (`sshpod-feature.??????????`) and cleans it up on completion or signal.
 
@@ -198,8 +220,11 @@ Use a project subdirectory such as `~/src/project`. The guard follows provider
 symlinks after `initializeCommand`; it does not isolate host hooks or prevent
 concurrent path replacement.
 
-Explicit `workspaceMount`, additional `mounts`, and Compose mounts do not get
-automatic relabeling. Their label options remain your responsibility.
+Explicit `workspaceMount` and additional `mounts` do not get automatic
+relabeling; their label options remain your responsibility. New [Compose
+bindings](/compose#workspace-access-and-permissions) apply shared relabeling
+(`z`) to the generated checkout bind on SELinux-enabled providers, while
+companion services and repository-defined mounts retain their Compose settings.
 `label=disable` disables label separation for the entire container; it does
 not bypass the default mount's shared relabeling or source guard.
 
@@ -232,14 +257,52 @@ The object extension is outside the upstream schema. Changing access mode
 requires `rebuild` for a fingerprinted container. Explicit binds receive no
 SELinux options automatically.
 
+### Named volumes under non-root home directories
+
+Rootless Podman can create missing parent directories of a named-volume mount
+target as container `root`. For example, mounting a volume at
+`/home/vscode/.local/share/mise` can leave `/home/vscode/.local` unwritable to
+`vscode`, causing hooks that create `$HOME/.local/bin` to fail.
+
+Pre-create the parent and target directories with the intended ownership in the
+image (for example in a `Dockerfile` `RUN install -d -o vscode -g vscode ...`
+build step). To also opt into Podman's ownership adjustment on a dedicated
+named volume, use a string mount in a standalone `devcontainer.json`:
+
+```json
+{
+  "mounts": ["type=volume,source=infra-mise-data,target=/home/vscode/.local/share/mise,U=true"]
+}
+```
+
+`U=true` recursively changes the volume's contents to match the container
+process UID/GID (`containerUser` or image `USER`), leaving image parent
+directories untouched. Verify ownership before enabling `U=true` on a shared or
+populated volume, and run `sshpod rebuild` to apply mount changes to an
+existing workspace.
+
 ## Users and image metadata
 
-A project's `remoteUser` selects the session and hook user. When omitted,
-standalone workspaces use the image's recorded `remoteUser` from
-`devcontainer.metadata`. The last applicable non-Feature entry wins. Other
-base-image metadata properties are not merged into the project. Compose and
-Feature `remoteUser` defaults are not applied. Existing containers retain
-their earlier behavior until rebuilt; `status` reports the user and its source.
+When creating a standalone image or Dockerfile workspace, sshpod reads defaults
+from the base image's `devcontainer.metadata` label before installing Features.
+The last applicable non-Feature entry wins per property:
+
+- **`containerUser`**: used when the project omits `containerUser`, and
+  participates in automatic user mapping and creation drift detection.
+- **`remoteUser`**: used when the project omits `remoteUser` for sessions,
+  hooks, and dotfiles.
+- **`containerEnv` and `remoteEnv`**: supply defaults per variable name;
+  project settings (including `remoteEnv: null` removals) and session overrides
+  take precedence, while `SSHPOD*`, `REMOTE_CONTAINERS`, and `SSH_AUTH_SOCK`
+  stay protected. Image templates may reference `${containerEnv:NAME}` in
+  `remoteEnv`; provider lookups (`${localEnv:NAME}`, `${env:NAME}`) are
+  forbidden.
+- **`userEnvProbe`**: used when the project omits `userEnvProbe`.
+
+Base Feature entries, lifecycle hooks, and security options in the base image's
+label stay inert. Compose workspaces do not apply image metadata defaults.
+Existing containers retain their earlier recorded behavior until rebuilt;
+`status` reports the user and its source.
 
 For new rootless image/Dockerfile containers, sshpod automatically maps a
 non-root session user's UID/GID to the provider account through
@@ -397,7 +460,7 @@ options, published ports, command override, and creation hooks.
 
 - Compose custom `container_name`, `include`, `extends`,
   and `overrideCommand: true` (see [Compose workspaces](/compose))
-- Feature runtime properties beyond `init`, `capAdd`, and `securityOpt`
+- Feature runtime properties beyond `init`, `capAdd`, `securityOpt`, and standalone `remoteEnv`, plus unpinned transitive OCI Features
 - `runArgs` outside the supported options below
 - Rewriting user IDs in the image; automatic mapping uses a user namespace
 - GUI/browser port actions (`openBrowser`, `openPreview`), command-regex port

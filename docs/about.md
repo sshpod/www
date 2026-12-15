@@ -57,10 +57,14 @@ and session management.
 `sshpod` is experimental before 1.0, so APIs, configuration, and behavior may
 still change. It supports persistent, interactive workspaces on local and SSH
 Podman providers — including image, Dockerfile, and multi-file
-[Compose](/compose) workspaces, supported Feature runtime requests, concurrent
-lifecycle commands, and personal [dotfiles](/dotfiles). Standalone containers
-support automatic rootless user mapping, SELinux workspace relabeling,
-read-only binds, image command preservation, and provider-loopback publishing.
+[Compose](/compose) workspaces, supported Feature runtime requests (including
+frozen transitive OCI `dependsOn` and standalone Feature `remoteEnv`),
+base-image metadata defaults, concurrent lifecycle commands, and personal
+[dotfiles](/dotfiles). Standalone containers support automatic rootless user
+mapping, SELinux workspace relabeling, read-only binds, image command
+preservation, and provider-loopback publishing; Compose workspaces also support
+SELinux checkout relabeling, `up --forward-agent`, automatic `secret map`, and
+numeric-user recovery.
 
 Sessions support environment overrides, user environment probing, and
 [recovery access](/openssh#recovery-sessions) for invalid configurations.

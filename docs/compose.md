@@ -120,6 +120,41 @@ requests such as capabilities, mounts, and hooks are rejected even with
 provider approval. On restart, sshpod reuses the verified image without
 rebuilding. It checks the container image before running any container hook.
 
+## Workspace access and permissions
+
+- **SELinux checkout relabeling:** On SELinux-enabled providers, a new Compose
+  binding applies shared relabeling (`z`) to the generated checkout bind after
+  validating the source. Companion services and repository-defined mounts keep
+  their Compose settings. Existing bindings keep their saved mount; preserve
+  work in the writable layer and run `delete` followed by `up` to adopt it.
+- **Rootless UID mapping:** Automatic `updateRemoteUserUID` mapping applies to
+  standalone workspaces. For Compose, configure `user` and `userns_mode` on the
+  workspace service when your Compose backend forwards Podman's namespace mode:
+
+  ```yaml
+  services:
+    app:
+      user: "1234:2345"
+      userns_mode: "keep-id:uid=1234,gid=2345"
+  ```
+
+- **Client SSH agent forwarding:** For a trusted Compose project, pass
+  `sshpod up --forward-agent` when creating the workspace service. sshpod binds
+  a private agent generation to the selected service only (verifying no Compose
+  mount overlaps `/run/sshpod-agent`), cleans it up if initial startup fails,
+  and verifies the recorded mount before starting a lease. Provider defaults can
+  reuse an existing mount; `--no-forward-agent` disables forwarding. See
+  [client agent forwarding](/openssh#client-agent-in-workspace-commands).
+- **Automatic secret mappings:** Declare a dedicated writable tmpfs at
+  `/run/sshpod-secrets` on the workspace service and register client files with
+  `sshpod secret map` while the service is running. See
+  [Compose secret mappings](/secrets#automatic-mappings).
+- **Recovery sessions:** `ssh --recover` and `exec --recover` can enter a
+  running Compose service after a configuration load fails when sshpod recorded
+  its folder and an explicit non-root numeric `remoteUser` or `containerUser`
+  at creation. Recovery requires the same container ID and saved project
+  fingerprint.
+
 ## Changes and limits
 
 sshpod detects drift in the resolved Compose model, including values read from
@@ -135,8 +170,8 @@ Use Compose `volumes` for extra mounts and Compose service ports for publishing.
 Custom `container_name`, `include`, `extends`, multi-document YAML,
 `overrideCommand: true`, Dev Container `mounts`, `appPort`, `runArgs`,
 and top-level init, capability, or security requests are not supported.
-Automatic user mapping, default-mount SELinux relabeling, subdirectory targets,
-and recovery sessions are not applied to Compose.
+Automatic `updateRemoteUserUID` mapping, image metadata defaults, and
+subdirectory targets are not applied to Compose.
 
 The [runtime approval policy](/config#runtime-approvals) does not inspect or
 authorize service settings in Compose files, including capabilities and network

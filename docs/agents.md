@@ -30,14 +30,16 @@ containers can stop when you log out of the provider.
 ## 2. Start the workspace
 
 ```sh
-sshpod up git@github.com:org/project.git --provider vm --forward-agent --git-identity
+sshpod up git@github.com:org/project.git --provider vm --forward-agent
+sshpod ssh project --provider vm --forward-agent --git-identity
 ```
 
 sshpod clones the repository on the provider and builds the Dev Container.
 `--forward-agent` lets startup hooks and your sessions use your local SSH keys
-(for example to fetch private dependencies), and `--git-identity` supplies your
-Git name and email without editing any Git config file. To make the workspace's
-lifetime explicit, set `"shutdownAction": "none"` in `devcontainer.json`.
+(for example to fetch private dependencies), and `--git-identity` on `ssh` or
+`exec` supplies your Git name and email without editing any Git config file. To
+make the workspace's lifetime explicit, set `"shutdownAction": "none"` in
+`devcontainer.json`.
 
 ## 3. Give the agents their API keys
 
@@ -55,7 +57,7 @@ never stored on the provider's disk. See [Session secrets](/secrets).
 ## 4. Attach Herdr
 
 Give the workspace an SSH server (see
-[OpenSSH & Editors](/openssh#connecting-to-an-in-container-ssh-server)), then
+[OpenSSH & Editors](/openssh#prepare-the-workspace)), then
 add the workspace's SSH alias to your SSH config and to Herdr:
 
 ```sh

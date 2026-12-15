@@ -16,6 +16,8 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | Symptom | What to do |
 | --- | --- |
 | A lifecycle hook or dotfiles installer failed | Fix the cause, then run `up` again (or `ssh --start`) to resume at the pending step. |
+| `apt-get` reports `Unable to mkstemp /tmp/apt.sig.*` after a multi-Feature build | See [`/tmp` permissions after multi-Feature builds](#tmp-permissions-after-multi-feature-builds). |
+| A non-root hook cannot write under a named volume's parent directory | Pre-create the parent directories with the container user's ownership in the image (or opt into `U=true` for the volume contents); see [named volumes under non-root home directories](/devcontainer#named-volumes-under-non-root-home-directories). |
 | `up` reports changed creation settings | Restore the previous settings, or run [`rebuild`](/cli#rebuild) to apply them. |
 | A rebuild was interrupted | Run the same `rebuild` command again; it restores or finishes the replacement. |
 | `provider "vm" is unreachable` | `ssh` exited 255: check the host, network, and SSH authentication with `doctor --provider vm`. |
@@ -30,10 +32,30 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | `delete --purge` kept the checkout | The report names the reason: no creation receipt (reused or older checkout), another user of the checkout, or an unusual layout. The workspace is deleted as with plain `delete`; remove the checkout by hand only if you are sure nothing else uses it. |
 | `secret put` cannot verify writable Podman tmpfs storage | Add a session-user-owned tmpfs mount (`U=true`, or `uid`/`gid` in Compose) and rebuild. See [session secrets](/secrets#prepare-the-workspace). |
 | `secret put` or `secret rm` reports the secret mount busy | Another secret operation holds the lock; retry when it finishes. If an operation was killed hard, `down` and `up` clear the tmpfs. |
-| A Compose Feature is missing from the lockfile | Run `devcontainer upgrade --workspace-folder .`, review and commit the lockfile, then retry `up`. Include transitive OCI dependencies. |
+| A Compose Feature is missing from the lockfile | Run `devcontainer upgrade --workspace-folder .`, review and commit the lockfile, then retry `up`. Include direct and transitive OCI dependencies. |
 | A locked Feature lacks `dev.containers.metadata` | Pin a version published with the manifest annotation, or use the Feature in a standalone image or Dockerfile workspace. See [Compose Features](/compose#features). |
 | Commits in a workspace have no author | Configure `user.name` and `user.email` in the image or dotfiles, or pass [`--git-identity`](/openssh#git-identity-for-ssh-and-exec) to `ssh` or `exec`. |
 | The agent works in the shell but a hook cannot sign | Pass `--forward-agent` to the command that runs the hook. The provider default enables [session forwarding](/openssh#client-agent-in-workspace-commands) only. |
+
+### `/tmp` permissions after multi-Feature builds
+
+Rootless Podman `5.8.11` (for example on Fedora 44) can change `/tmp` from
+`1777` to `0755` during a multi-Feature build, causing `apt-get update` (`_apt`)
+or non-root sessions to fail writing temporary files. Podman `5.4.2` preserves
+mode `1777`.
+
+If the build finishes but hooks or sessions fail on `/tmp`, add a sticky tmpfs
+mount to your standalone `devcontainer.json` and run `sshpod rebuild`:
+
+```json
+{
+  "mounts": ["type=tmpfs,destination=/tmp,tmpfs-mode=1777"]
+}
+```
+
+Feature installers run before runtime mounts are attached; if an installer
+itself fails because of this Podman regression, build on a provider whose
+Podman/Buildah version preserves `/tmp` permissions.
 
 ## Provider readiness
 
@@ -59,8 +81,9 @@ The check reads Podman's effective mappings, not just those files. A passing
 range does not guarantee every requested `keep-id` mapping fits.
 
 Enforcing SELinux needs no extra option for the default standalone workspace
-mount: it already uses shared relabeling. Explicit mounts remain the project's
-responsibility; see [workspace mounts](/devcontainer#workspace-mounts).
+mount or new Compose checkout binds: both use shared relabeling (`z`). Explicit
+mounts remain the project's responsibility; see
+[workspace mounts](/devcontainer#workspace-mounts).
 An older engine can pass readiness while reporting runtime details as unknown.
 For a remote Podman engine, an enabled SELinux mode remains unknown.
 
@@ -82,8 +105,10 @@ it also runs the readiness checks and looks for the Compose backend or Dev
 Container CLI when the project needs them. It never clones, builds, or runs hooks.
 
 `check` lists `Requires approval` or `Approved by provider` for runtime requests.
-For local Features it validates the manifest and reports requested runtime
-settings; OCI Feature runtime metadata stays unresolved until a build. It also
+For local Features it validates the manifest (including `remoteEnv`) and reports
+requested runtime settings; when a lockfile exists it also verifies that every
+directly declared OCI Feature is pinned, while OCI Feature runtime metadata
+stays unresolved until a build. It also
 reports the effective `userEnvProbe`, accepted `waitFor` behavior, requested
 `appPort` mappings, and the required `--subdir` when run from a subdirectory of a
 local clone with an SSH provider selected. `hostRequirements` shortfalls or unknown facts are warnings and
@@ -103,7 +128,8 @@ sshpod logs demo --provider vm
 ```
 
 The log contains timestamped stages, hook outcomes, and failure summaries for
-checkout, configuration loading, image builds, container creation, and Compose
+checkout, configuration loading, image builds, failed standalone Feature builds
+(safe summary without raw builder output), container creation, and Compose
 startup. It includes failed attempts even when the target was never saved, and
 you can read it while the SSH host is offline or after deleting the workspace.
 

@@ -80,6 +80,9 @@ behavior.
 
 ## 5. Optional workspace health and Herdr alerts
 
+<img class="d2-diagram d2-light" src="/sshpod-agent-flow.svg" alt="sshpod 0.7.0 companion architecture: client verifies pinned SHA256SUMS, provider caches and stages sshpod-agent 0700 on demand, supporting default native OpenSSH --stdio, opt-in --sshpod-agent ssh-stdio sharing ~/.local/state/sshpod-sshd and ~/.ssh/authorized_keys, and independent status --health / monitor telemetry to Herdr" />
+<img class="d2-diagram d2-dark" src="/sshpod-agent-flow-dark.svg" alt="sshpod 0.7.0 companion architecture: client verifies pinned SHA256SUMS, provider caches and stages sshpod-agent 0700 on demand, supporting default native OpenSSH --stdio, opt-in --sshpod-agent ssh-stdio sharing ~/.local/state/sshpod-sshd and ~/.ssh/authorized_keys, and independent status --health / monitor telemetry to Herdr" />
+
 Alongside either native OpenSSH (`--stdio`) or `--sshpod-agent`, you can
 inspect cgroup v2 memory/CPU limits and workspace disk/inode usage on demand or
 stream debounced `sshpod:health` pressure notifications to Herdr:

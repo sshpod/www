@@ -143,6 +143,9 @@ project manages host-key persistence.
 
 ### Embedded SSH fallback without `openssh-server` (`--sshpod-agent`)
 
+<img class="d2-diagram d2-light" src="/sshpod-agent-flow.svg" alt="sshpod 0.7.0 companion architecture: client verifies pinned SHA256SUMS, provider caches and stages sshpod-agent 0700 on demand, supporting default native OpenSSH --stdio, opt-in --sshpod-agent ssh-stdio sharing ~/.local/state/sshpod-sshd and ~/.ssh/authorized_keys, and independent status --health / monitor telemetry to Herdr" />
+<img class="d2-diagram d2-dark" src="/sshpod-agent-flow-dark.svg" alt="sshpod 0.7.0 companion architecture: client verifies pinned SHA256SUMS, provider caches and stages sshpod-agent 0700 on demand, supporting default native OpenSSH --stdio, opt-in --sshpod-agent ssh-stdio sharing ~/.local/state/sshpod-sshd and ~/.ssh/authorized_keys, and independent status --health / monitor telemetry to Herdr" />
+
 Native OpenSSH (`--stdio`) remains the default, zero-agent path. When a minimal
 Linux image does not include `openssh-server`, opt into `--sshpod-agent`:
 

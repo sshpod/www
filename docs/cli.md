@@ -8,7 +8,8 @@ sshpod up <git-url> [--provider <name>] [--config <path>] [--name <workspace>] [
 sshpod down <workspace> [--provider <name>]
 sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]... [--forward-agent | --no-forward-agent]
 sshpod delete <workspace> [--provider <name>] [--purge [--force]]
-sshpod status <workspace> [--provider <name>] [--secrets] [--output text|json]
+sshpod status <workspace> [--provider <name>] [--health] [--secrets] [--output text|json]
+sshpod monitor <workspace> [--provider <name>] [--once] [--output text|json] [--interval <seconds>] [--memory-threshold <pct>] [--cpu-threshold <pct>] [--disk-threshold <pct>] [--inode-threshold <pct>] [--herdr-machine <id-or-label>] [--herdr-workspace <id>]
 sshpod logs <workspace> [--provider <name>]
 sshpod pull <workspace> [--provider <name>] [--forward-agent | --no-forward-agent]
 
@@ -17,7 +18,7 @@ sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agen
 sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 sshpod secret put|rm|map|unmap|maps <workspace> ...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
-sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --sshpod-agent | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
 
 # Providers and diagnostics
@@ -174,7 +175,7 @@ by running the same `delete --purge` command again; `status` shows it.
 Inspect one workspace target.
 
 ```sh
-sshpod status <workspace> [--provider <name>] [--secrets] [--output text|json]
+sshpod status <workspace> [--provider <name>] [--health] [--secrets] [--output text|json]
 ```
 
 Shows the provider, container, Podman state, checkout, Git ref, selected
@@ -183,11 +184,41 @@ requested and observed published ports, and any incomplete setup. Running
 containers also report start time, estimated uptime, and health when available.
 The JSON field `agent_mount` reports whether the recorded agent directory is
 mounted, or `null` when unavailable. A live session is not required.
+`--health` opts into collecting a validated v1 cgroup v2 memory/CPU and
+workspace disk/inode snapshot with [`sshpod-agent`](https://github.com/sshpod/agent)
+(adding `workspace_health` in `--output json`, or `unavailable`/`null` when the
+container is not running); plain `status` remains zero-agent.
 `--secrets` adds one container probe that lists published [session secrets](/secrets)
 (targets, file names and age, never contents); plain `status` does not probe for them.
 When setup is pending, `status` prints the command that resumes it. If the SSH
 host is unreachable, the saved target
 details are still reported.
+
+### `monitor`
+
+Stream workspace resource health and pressure alerts using the optional,
+pinned [`sshpod-agent`](https://github.com/sshpod/agent) binary inside a
+running workspace container. Works alongside native OpenSSH (`--stdio`),
+`--sshpod-agent`, or plain `sshpod ssh`.
+
+```sh
+sshpod monitor <workspace> [--provider <name>] [--once] [--output text|json] \
+  [--interval <seconds>] [--memory-threshold <pct>] [--cpu-threshold <pct>] \
+  [--disk-threshold <pct>] [--inode-threshold <pct>] \
+  [--herdr-machine <id-or-label>] [--herdr-workspace <id>]
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--once` | Collect one sample, evaluate thresholds, and exit. |
+| `--output text\|json` | Emit human-readable text or one v1 JSON sample per line (NDJSON). |
+| `--interval <SECONDS>` | Sampling interval (`1`–`3600` seconds; agent default `5`). |
+| `--memory-threshold <PERCENT>` | Alert threshold (`1`–`100`) for cgroup v2 `memory.max`. |
+| `--cpu-threshold <PERCENT>` | Alert threshold (`1`–`100`) for cgroup v2 CPU quota. |
+| `--disk-threshold <PERCENT>` | Alert threshold (`1`–`100`) for usable workspace disk space. |
+| `--inode-threshold <PERCENT>` | Alert threshold (`1`–`100`) for usable workspace inodes. |
+| `--herdr-machine <ID_OR_LABEL>` | Route debounced `sshpod:health` pressure notifications to a saved Herdr machine. |
+| `--herdr-workspace <ID>` | Publish short-lived `sshpod:health` resource tokens (and alerts) to a Herdr workspace. |
 
 ### `logs`
 
@@ -352,14 +383,15 @@ managed `# sshpod Start <alias>` / `# sshpod End <alias>` block into
 `~/.ssh/sshpod` (or `sshConfigPath` in [`config.yaml`](/config)).
 
 ```sh
-sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --sshpod-agent | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--stdio` | Default when `--port` is omitted. Run `sshd -i` directly over container stdin/stdout. Needs `openssh-server` in the image; no background daemon, `socat`, or TCP port required. Conflicts with `--port`. |
+| `--stdio` | Default when `--port` and `--sshpod-agent` are omitted. Run `sshd -i` directly over container stdin/stdout. Needs `openssh-server` in the image; no background daemon, `socat`, or TCP port required. Conflicts with `--port` and `--sshpod-agent`. |
 | `--sshd-config <PATH>` | Absolute container path to a custom `sshd_config` (uses `--stdio`). |
-| `--port <PORT>` | Relay to an SSH server already listening on this container loopback port (requires `socat` or BusyBox `nc` and an isolated network namespace). Conflicts with `--stdio`. |
+| `--sshpod-agent` | Opt-in embedded SSH fallback for minimal images without `openssh-server`. Stages the pinned, SHA-256-verified `sshpod-agent` binary on demand and shares the same Host alias, host-key path, and `authorized_keys` contract as `--stdio`. Conflicts with `--stdio`, `--sshd-config`, and `--port`. |
+| `--port <PORT>` | Relay to an SSH server already listening on this container loopback port (requires `socat` or BusyBox `nc` and an isolated network namespace). Conflicts with `--stdio` and `--sshpod-agent`. |
 | `--user <USER>` | OpenSSH login user inside the workspace. Auto-detected via `id -un` when `--check` is set and `--user` is omitted. |
 | `--check` | Verify that the OpenSSH connection receives an SSH identification line before writing or printing. |
 | `--forward-agent` | Emit `ForwardAgent yes` instead of the default `ForwardAgent no`. |

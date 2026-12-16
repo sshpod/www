@@ -72,6 +72,26 @@ agents keep running on the provider; Herdr reconnects to them when you come
 back. To run agents on the provider host itself instead of in a container, add
 the provider's own SSH alias to Herdr.
 
+If your container image lacks `openssh-server`, add `--sshpod-agent` to
+`sshpod ssh-config` to use the pinned, SHA-256-verified
+[`sshpod-agent`](https://github.com/sshpod/agent) fallback while keeping the
+exact same `project.vm.sshpod` alias, host-key path, and Herdr reconnect
+behavior.
+
+## 5. Optional workspace health and Herdr alerts
+
+Alongside either native OpenSSH (`--stdio`) or `--sshpod-agent`, you can
+inspect cgroup v2 memory/CPU limits and workspace disk/inode usage on demand or
+stream debounced `sshpod:health` pressure notifications to Herdr:
+
+```sh
+sshpod status project --provider vm --health
+sshpod monitor project --provider vm --interval 10 --herdr-workspace workspace-1
+```
+
+Telemetry inspects workspace infrastructure only; it never captures prompts,
+terminal transcripts, credentials, or the host Podman socket.
+
 ## What keeps running, and what does not
 
 - The container, the Herdr server and every agent process keep running with no

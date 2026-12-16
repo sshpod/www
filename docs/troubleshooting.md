@@ -36,6 +36,9 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | A locked Feature lacks `dev.containers.metadata` | Pin a version published with the manifest annotation, or use the Feature in a standalone image or Dockerfile workspace. See [Compose Features](/compose#features). |
 | Commits in a workspace have no author | Configure `user.name` and `user.email` in the image or dotfiles, or pass [`--git-identity`](/openssh#git-identity-for-ssh-and-exec) to `ssh` or `exec`. |
 | The agent works in the shell but a hook cannot sign | Pass `--forward-agent` to the command that runs the hook. The provider default enables [session forwarding](/openssh#client-agent-in-workspace-commands) only. |
+| `ssh-config --sshpod-agent` rejects a public key | `sshpod-agent` supports Ed25519, RSA, and NIST ECDSA (`nistp256`/`nistp384`/`nistp521`) keys without `authorized_keys` options. If your local agent holds an `sk-*` security key, pass a compatible `.pub` file with `--authorize-key`. |
+| `sshpod-agent` staging reports no writable, executable location | Make `XDG_STATE_HOME` / `~/.local/state`, a private `0700` `XDG_RUNTIME_DIR`, or a temporary filesystem (`TMPDIR`, `/tmp`, `/dev/shm`, `/var/tmp`) writable and executable (not `noexec`) for the workspace session user. |
+| `sshpod-agent` download fails on an air-gapped client | Stage the pinned `SHA256SUMS` and `.tar.gz` release files locally and point [`sshpodAgent.releaseDir`](/config#sshpodagent) at that directory. |
 
 ### `/tmp` permissions after multi-Feature builds
 

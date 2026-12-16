@@ -72,6 +72,28 @@ recorded resource names, and Compose project identity)
 are stored under `targetOptions.<workspace>.<provider>`. See
 [Personal dotfiles](/dotfiles).
 
+## `sshpodAgent`
+
+Optional release-source override for the pinned [`sshpod-agent`](https://github.com/sshpod/agent)
+companion binary (used only when you explicitly opt into
+`ssh-config --sshpod-agent`, `status --health`, or `monitor`):
+
+```yaml
+sshpodAgent:
+  # Use either a local offline directory OR an HTTPS mirror (never both):
+  releaseDir: /srv/sshpod-agent-releases
+  # releaseBaseUrl: https://mirror.example.com/sshpod-agent
+```
+
+| Key | Format | Meaning |
+| --- | --- | --- |
+| `releaseDir` | Absolute path (`<= 1024` bytes, no `..` or controls) | Read pinned `SHA256SUMS` and `.tar.gz` archives from a local directory without network access. |
+| `releaseBaseUrl` | `https://` URL (`<= 1024` bytes, no credentials/query/fragment) | Fetch pinned `SHA256SUMS` and `.tar.gz` archives from an HTTPS mirror instead of GitHub Releases. |
+
+`releaseDir` and `releaseBaseUrl` are mutually exclusive. Both still enforce
+the exact compiled-in `SHA256SUMS`, tarball, and extracted ELF binary SHA-256
+pins before caching under `${XDG_CACHE_HOME:-$HOME/.cache}/sshpod/agent/<version>/<target>/sshpod-agent`.
+
 ## `providers`
 
 A map of provider name to definition. Only `local` and `ssh` types exist.

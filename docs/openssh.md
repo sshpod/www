@@ -8,7 +8,7 @@ custom agent inside the container.
 <img class="d2-diagram d2-light" src="/openssh-flow.svg" alt="OpenSSH connection flows in sshpod: direct sshpod ssh/exec, recommended ProxyCommand ssh-proxy --stdio starting sshd -i with a persistent host-key volume, and legacy --port loopback relay" />
 <img class="d2-diagram d2-dark" src="/openssh-flow-dark.svg" alt="OpenSSH connection flows in sshpod: direct sshpod ssh/exec, recommended ProxyCommand ssh-proxy --stdio starting sshd -i with a persistent host-key volume, and legacy --port loopback relay" />
 
-Choose between two OpenSSH transports:
+Choose between three OpenSSH transports:
 
 - **Native OpenSSH stdio (`--stdio`, default):** each connection starts
   `sshd -i` as the workspace user directly over container standard input and
@@ -18,6 +18,13 @@ Choose between two OpenSSH transports:
   `SSHPOD_WORKSPACE_UID`, `REMOTE_CONTAINERS`, and `SSHPOD_WORKSPACE_FOLDER`
   via `-o SetEnv=...` so shells, prompt tools, `direnv`, and Herdr see the same
   workspace identity as `sshpod ssh` without breaking `internal-sftp`.
+- **Optional embedded SSH fallback (`--sshpod-agent`):** strictly opt-in
+  fallback for minimal Linux images without `openssh-server`. Stages the
+  version-pinned, `SHA256SUMS`-verified static musl
+  [`sshpod-agent`](https://github.com/sshpod/agent) binary (`x86_64`/`aarch64`)
+  on demand into a session-user `0700` directory and runs `sshpod-agent ssh-stdio`
+  over container stdio, sharing the exact same host-key and `authorized_keys`
+  contract as `--stdio`.
 - **Loopback relay (`--port <PORT>`):** relays stdio via `socat` or BusyBox `nc`
   to an SSH daemon already listening on container loopback inside an isolated
   network namespace.
@@ -133,6 +140,42 @@ To supply your own `sshd_config`, pass `--sshd-config /etc/ssh/workspace_sshd_co
 with an absolute path inside the container. In that mode the configuration file
 and its host keys must be readable by the workspace session user, and your
 project manages host-key persistence.
+
+### Embedded SSH fallback without `openssh-server` (`--sshpod-agent`)
+
+Native OpenSSH (`--stdio`) remains the default, zero-agent path. When a minimal
+Linux image does not include `openssh-server`, opt into `--sshpod-agent`:
+
+```sh
+sshpod up demo --provider vm
+sshpod ssh-config demo --provider vm --sshpod-agent --authorize-key ~/.ssh/id_ed25519.pub --check
+```
+
+`sshpod` verifies the pinned [`sshpod-agent`](https://github.com/sshpod/agent)
+release (`0.1.2`, static Linux musl `x86_64` or `aarch64`) against its pinned
+`SHA256SUMS`, tarball digest, and extracted ELF digest on the client, caches it
+on the client and provider host, detects the container architecture (`uname -m`
+with `podman image inspect` fallback), and stages it on demand into a private
+`0700` directory owned by the session user (`XDG_STATE_HOME` / `~/.local/state`,
+private `XDG_RUNTIME_DIR`, or an unpredictable ephemeral tmpfs cleaned up on
+exit and signals). Nothing is ever downloaded from inside the container.
+
+- **Shared SSH identity:** `--sshpod-agent` uses the exact same Host alias
+  (`<workspace>.<provider>.sshpod`), `~/.local/state/sshpod-sshd/ssh_host_ed25519_key`,
+  and `~/.ssh/authorized_keys` contract as `--stdio`. Switching a workspace
+  between native OpenSSH and `--sshpod-agent` preserves `known_hosts` and
+  Herdr reconnects.
+- **Sessions & forwarding:** interactive shells and `exec` start natively in
+  `SSHPOD_WORKSPACE_FOLDER` with `SSHPOD*` and `REMOTE_CONTAINERS` preserved,
+  and support PTYs, SFTP, `--forward-agent`, `-L` local TCP forwarding, and
+  `--network=host`.
+- **Supported public keys:** `sshpod-agent` accepts bare Ed25519, RSA, and
+  uncompressed NIST ECDSA (`nistp256`/`nistp384`/`nistp521`) keys. Security-key
+  (`sk-*`) identities are rejected before writing `authorized_keys`; pass a
+  compatible `.pub` file with `--authorize-key`.
+- **Offline / mirror releases:** configure `sshpodAgent.releaseDir` or
+  `sshpodAgent.releaseBaseUrl` in [`config.yaml`](/config#sshpodagent). Both
+  enforce the same pinned SHA-256 verification.
 
 ### Relay to a running SSH server (`--port`)
 

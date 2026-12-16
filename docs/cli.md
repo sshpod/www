@@ -10,14 +10,14 @@ sshpod rebuild <workspace> [--provider <name>] [--allow <setting>]... [--forward
 sshpod delete <workspace> [--provider <name>] [--purge [--force]]
 sshpod status <workspace> [--provider <name>] [--secrets] [--output text|json]
 sshpod logs <workspace> [--provider <name>]
-sshpod pull <workspace> [--provider <name>]
+sshpod pull <workspace> [--provider <name>] [--forward-agent | --no-forward-agent]
 
 # Sessions
 sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]...
 sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 sshpod secret put|rm|map|unmap|maps <workspace> ...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
-sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
 
 # Providers and diagnostics
@@ -204,11 +204,15 @@ the workspace was deleted. See [Troubleshooting](/troubleshooting#provisioning-l
 
 ### `pull`
 
-Fast-forward a running SSH workspace checkout.
+Fast-forward a running managed Git workspace checkout.
 
 ```sh
-sshpod pull <workspace> [--provider <name>]
+sshpod pull <workspace> [--provider <name>] [--forward-agent | --no-forward-agent]
 ```
+
+Pass `--forward-agent` (or configure `forwardAgent: true` on the provider) to
+fast-forward private SSH Git checkouts using the filtered agent relay; pass
+`--no-forward-agent` to disable forwarding for one invocation.
 
 Git runs in the container as the workspace user. The command requires the
 provider-managed checkout mounted read-write, with no overlapping mounts
@@ -341,22 +345,29 @@ sshpod forward myproject --close-wait 10 18080:8080
 
 ### `ssh-config`
 
-Print an OpenSSH `Host` entry for an OpenSSH server inside the workspace, for
-OpenSSH clients, [Herdr](https://herdr.dev), and editors with Remote SSH
-support.
+Manage or print an OpenSSH `Host` entry for an OpenSSH server inside the
+workspace, for OpenSSH clients, [Herdr](https://herdr.dev), and editors with
+Remote SSH support. Defaults to native `--stdio` (`sshd -i`) and writes a
+managed `# sshpod Start <alias>` / `# sshpod End <alias>` block into
+`~/.ssh/sshpod` (or `sshConfigPath` in [`config.yaml`](/config)).
 
 ```sh
-sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--stdio` | Run `sshd -i` directly over container stdin/stdout. Needs `openssh-server` in the image; no background daemon, `socat`, or TCP port required. Conflicts with `--port`. |
-| `--sshd-config <PATH>` | Absolute container path to a custom `sshd_config` (requires `--stdio`). |
-| `--port <PORT>` | Relay to an SSH server already listening on this container loopback port (default `22`; requires `socat` or BusyBox `nc` and an isolated network namespace). Conflicts with `--stdio`. |
-| `--user <USER>` | OpenSSH login user inside the workspace. |
-| `--check` | Verify that the OpenSSH connection receives an SSH identification line before printing. |
+| `--stdio` | Default when `--port` is omitted. Run `sshd -i` directly over container stdin/stdout. Needs `openssh-server` in the image; no background daemon, `socat`, or TCP port required. Conflicts with `--port`. |
+| `--sshd-config <PATH>` | Absolute container path to a custom `sshd_config` (uses `--stdio`). |
+| `--port <PORT>` | Relay to an SSH server already listening on this container loopback port (requires `socat` or BusyBox `nc` and an isolated network namespace). Conflicts with `--stdio`. |
+| `--user <USER>` | OpenSSH login user inside the workspace. Auto-detected via `id -un` when `--check` is set and `--user` is omitted. |
+| `--check` | Verify that the OpenSSH connection receives an SSH identification line before writing or printing. |
 | `--forward-agent` | Emit `ForwardAgent yes` instead of the default `ForwardAgent no`. |
+| `--authorize-agent` | Validate public keys from the client's SSH agent (`ssh-add -L`) and merge them atomically into the workspace user's `~/.ssh/authorized_keys`. |
+| `--authorize-key <PATH>` | Validate a local `.pub` file and merge it into `~/.ssh/authorized_keys`. Repeatable. |
+| `--file <PATH>` | Write or remove the managed block in `<PATH>` instead of `~/.ssh/sshpod` (or `sshConfigPath`). |
+| `--stdout` | Print the raw `Host` entry to stdout without modifying any file. |
+| `--remove` | Remove this workspace's managed block from `~/.ssh/sshpod` (or `--file <PATH>`). |
 
 See [OpenSSH and editors](/openssh) for the connection architecture, persistent
 host-key volumes, and agent forwarding.

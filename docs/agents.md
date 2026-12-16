@@ -56,14 +56,14 @@ never stored on the provider's disk. See [Session secrets](/secrets).
 
 ## 4. Attach Herdr
 
-Install `openssh-server` in the workspace image, add your client public key to
-`~/.ssh/authorized_keys`, and mount a named volume at
+Install `openssh-server` in the workspace image and mount a named volume at
 `~/.local/state/sshpod-sshd` so the host key persists across rebuilds (see
-[OpenSSH & Editors](/openssh#start-openssh-over-stdio-stdio)). Then add the
-workspace's SSH alias to your SSH config and to Herdr:
+[OpenSSH & Editors](/openssh#start-openssh-over-stdio-stdio)). Add
+`Include ~/.ssh/sshpod` at the top of `~/.ssh/config` once, then authorize your
+agent keys, register the workspace entry, and add it to Herdr:
 
 ```sh
-sshpod ssh-config project --provider vm --stdio --user developer --forward-agent --check >> ~/.ssh/config
+sshpod ssh-config project --provider vm --forward-agent --authorize-agent --check
 herdr machine add project.vm.sshpod
 ```
 

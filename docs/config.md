@@ -30,6 +30,7 @@ configuration under `logs/<workspace>/<provider>.log` (up to 16 KiB per target).
 ```yaml
 ---
 defaultProvider: local
+sshConfigPath: ~/.ssh/sshpod
 
 dotfiles:
   repository: https://example.com/dotfiles.git

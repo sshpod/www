@@ -10,13 +10,17 @@ custom agent inside the container.
 
 Choose between two OpenSSH transports:
 
-- **Native OpenSSH stdio (`--stdio`, recommended):** each connection starts
+- **Native OpenSSH stdio (`--stdio`, default):** each connection starts
   `sshd -i` as the workspace user directly over container standard input and
   output. No background daemon, no `socat` or BusyBox `nc`, and no listening
   TCP port—works with `--network=host` on both local and SSH providers.
-- **Loopback relay (`--port`):** relays stdio via `socat` or BusyBox `nc` to an
-  SSH daemon already listening on container loopback inside an isolated network
-  namespace.
+  `sshd -i` also forwards `SSHPOD`, `SSHPOD_WORKSPACE_ID`,
+  `SSHPOD_WORKSPACE_UID`, `REMOTE_CONTAINERS`, and `SSHPOD_WORKSPACE_FOLDER`
+  via `-o SetEnv=...` so shells, prompt tools, `direnv`, and Herdr see the same
+  workspace identity as `sshpod ssh` without breaking `internal-sftp`.
+- **Loopback relay (`--port <PORT>`):** relays stdio via `socat` or BusyBox `nc`
+  to an SSH daemon already listening on container loopback inside an isolated
+  network namespace.
 
 ## Client agent in workspace commands
 
@@ -125,26 +129,47 @@ Ensure the session user owns and can write to `/home/developer/.local`,
 If your image uses a different home directory or sets `XDG_STATE_HOME`, adjust
 the mount target to match.
 
-To supply your own `sshd_config`, pass `--stdio --sshd-config /etc/ssh/workspace_sshd_config`
+To supply your own `sshd_config`, pass `--sshd-config /etc/ssh/workspace_sshd_config`
 with an absolute path inside the container. In that mode the configuration file
 and its host keys must be readable by the workspace session user, and your
 project manages host-key persistence.
 
 ### Relay to a running SSH server (`--port`)
 
-Without `--stdio`, sshpod relays to port `22` on container loopback by default
-(or the port passed to `--port`). Configure the listening daemon, login user,
-authorized keys, and persistent host keys in your image or project setup. The
-container also needs `socat` or BusyBox `nc` for the stdio relay. Keep host keys
-across rebuilds so clients do not see a changed key.
+Pass `--port <PORT>` (for example `--port 22`) to relay to an SSH server already
+listening on container loopback instead of starting `sshd -i`. Configure the
+listening daemon, login user, authorized keys, and persistent host keys in your
+image or project setup. The container also needs `socat` or BusyBox `nc` for the
+stdio relay. Keep host keys across rebuilds so clients do not see a changed key.
 
-## Generate a host entry
+## Generate and manage a host entry
 
-Recommended (`--stdio`):
+By default, `sshpod ssh-config` uses `--stdio` and manages `# sshpod Start <alias>`
+/ `# sshpod End <alias>` blocks inside `~/.ssh/sshpod` (configurable via
+`sshConfigPath` in [`config.yaml`](/config) or `--file <PATH>`, such as
+`~/.ssh/config.d/sshpod`). It keeps standard OpenSSH host-key verification
+enabled, creates missing directories with `0700` and the file with `0600`, and
+automatically cleans up the block on `sshpod delete` / `delete --purge`.
+
+Add `Include ~/.ssh/sshpod` at the top of `~/.ssh/config` once, then authorize
+your agent keys and register the workspace entry in one command:
 
 ```sh
 sshpod up demo --provider vm
-sshpod ssh-config demo --provider vm --stdio --user developer --check
+sshpod ssh-config demo --provider vm --authorize-agent --check
+```
+
+With `--check`, sshpod verifies that `sshd -i` answers with an SSH
+identification line and automatically detects the container login user (`id -un`)
+when `--user` is omitted. Pass `--authorize-key <PATH>` (repeatable) to
+authorize explicit `.pub` files instead of (or alongside) `--authorize-agent`.
+
+To print the raw `Host` block without modifying `~/.ssh/sshpod`, pass `--stdout`;
+to remove one managed entry, pass `--remove`:
+
+```sh
+sshpod ssh-config demo --provider vm --stdout --check
+sshpod ssh-config demo --provider vm --remove
 ```
 
 Or for a container already running a loopback SSH daemon (`--port`):
@@ -153,10 +178,7 @@ Or for a container already running a loopback SSH daemon (`--port`):
 sshpod ssh-config demo --provider vm --port 2222 --user developer --check
 ```
 
-Add the printed `Host` entry to the OpenSSH configuration your client uses,
-before broader matching entries (OpenSSH keeps the first value it reads). Then
-connect with the alias exactly as printed, or register it in Herdr or your
-editor:
+Then connect with the alias directly, or register it in Herdr or your editor:
 
 ```sh
 ssh demo.vm.sshpod
@@ -170,10 +192,10 @@ Regenerate entries for targets with dots or underscores in their names, and
 always use the alias printed by the current command.
 
 `--check` verifies that the running workspace's OpenSSH connection receives an
-SSH identification line before printing the entry. It uses non-interactive SSH
-on providers, stops after 30 seconds, and does not authenticate as the container
-user. Authentication and host-key verification are done by your OpenSSH client
-and the container's OpenSSH server.
+SSH identification line before writing or printing the entry. It uses
+non-interactive SSH on providers, stops after 30 seconds, and does not
+authenticate as the container user. Authentication and host-key verification
+are done by your OpenSSH client and the container's OpenSSH server.
 
 ## Relay networking
 
@@ -197,7 +219,7 @@ inside the workspace needs your SSH agent, start a local agent, load a key, and
 opt in:
 
 ```sh
-sshpod ssh-config demo --provider vm --stdio --user developer --forward-agent --check
+sshpod ssh-config demo --provider vm --forward-agent --authorize-agent --check
 ssh demo.vm.sshpod ssh-add -l
 ```
 

@@ -144,11 +144,12 @@ off—`sshpod` only stops it when you run `sshpod down`. Pair it with
 and reconnect automatically when you come back:
 
 - **Connect Herdr directly into the container** (when the container installs
-  `openssh-server` and `~/.ssh/authorized_keys` — no background daemon or
-  `socat` needed; see [OpenSSH & Editors](/openssh#prepare-the-workspace)):
+  `openssh-server` — no background daemon or `socat` needed; add
+  `Include ~/.ssh/sshpod` at the top of `~/.ssh/config` once; see
+  [OpenSSH & Editors](/openssh#prepare-the-workspace)):
 
 ```sh
-sshpod ssh-config sshpod-test --provider sandbox --stdio --user vscode --forward-agent --check >> ~/.ssh/config
+sshpod ssh-config sshpod-test --provider sandbox --forward-agent --authorize-agent --check
 herdr machine add sshpod-test.sandbox.sshpod
 ```
 
@@ -165,9 +166,11 @@ the host). Your panes and processes keep running on the remote host while your
 workstation is powered off. See [Remote AI agents](/agents) for the full
 persistent-agent workflow with secrets and agent forwarding.
 
-Use `sshpod pull sshpod-test --provider sandbox` to fast-forward a clean running
-checkout, and `sshpod delete sshpod-test --provider sandbox --purge` when you
-want to remove both the container and the managed remote checkout. See
+Use `sshpod pull sshpod-test --provider sandbox --forward-agent` to fast-forward
+a clean running checkout (or omit `--forward-agent` when the provider already
+sets `forwardAgent: true` or the repo is HTTPS), and
+`sshpod delete sshpod-test --provider sandbox --purge` when you want to remove
+both the container and the managed remote checkout. See
 [Git workspace details](/providers#how-a-remote-workspace-is-materialized).
 
 ::: info Remote source options

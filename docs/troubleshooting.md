@@ -97,6 +97,11 @@ are not passes. On SSH providers, disabled login lingering produces an advisory
 when the system reports it. If workspaces must survive the last login session,
 enable lingering for the rootless Podman account. When `restart: unless-stopped`
 is configured, doctor checks whether `podman-restart.service` is enabled for boot.
+The `Podman unless-stopped` row checks whether the installed boot and
+shutdown commands honor the policy. When enabling the service would help,
+doctor prints the command for the selected systemd manager. A disabled
+service is reported as `skip` if the installed unit starts only `always`
+containers. Run `sshpod up` after reboot if the unit cannot restart the workspace.
 See [provider reboot recovery](/providers#recover-after-a-provider-reboot).
 These runtime checks also appear in `check --provider`.
 

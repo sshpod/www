@@ -26,7 +26,10 @@ saved to the workspace target, so it only has to be made once. When nothing is
 found, sshpod stops with an error listing the locations it checked — it never
 invents a default environment.
 
-Strict JSONC (`//` and `/* ... */` comments) is accepted.
+Strict JSONC (`//` and `/* ... */` comments) is accepted. If a string is
+supplied where another type is expected, the error reports its type and
+location. For an invalid keyword, it lists the accepted values and the
+location. Both diagnostics withhold the submitted string.
 
 ## Supported properties
 
@@ -196,7 +199,11 @@ with distinct limit types. For example:
 sshpod up demo --provider local --allow raw-run-args
 ```
 
-Values are visible in diagnostics and inspection. Exact spelling and order
+Accepted option values can appear in diagnostics and inspection. Diagnostics
+for rejected `--env`, `-e`, or `--env-merge` entries withhold assigned values
+and environment defaults, including in nested expressions. For a separate
+assignment element, the diagnostic withholds the entire element. Set creation
+environment variables in `containerEnv`. Exact spelling and order
 enter the creation fingerprint. `status` records option names only; effects
 are not fully observed. Podman and host limits may still reject valid requests.
 
@@ -456,6 +463,41 @@ options, published ports, command override, and creation hooks.
 - `rebuild` always re-prepares the image, even when only files in the Dockerfile
   build context changed.
 
+For standalone workspaces with a creation record, the drift error lists
+changed setting names. Environment and build argument values are withheld.
+A numeric runtime option can show its old and new values.
+
+```text
+Changed creation settings:
+  mounts: + volume worktrees -> /workspaces/worktrees
+  mounts: - bind /srv/cache -> /cache (readonly)
+  runArgs[2]: --pids-limit=4096 -> --pids-limit=4097
+```
+
+Mounts are matched by container target and shown as added, removed, changed,
+or reordered. The report shows the source, target, type and supported literal
+options when available. Other option values are redacted. If a mount has
+ambiguous fields, such as fields supplied by a variable or quoted as CSV, it
+is reported by position. Mount changes come first. Other settings follow by
+name, with indexed settings sorted by number within a setting. The first
+twelve lines are listed after matching mounts, followed by the number of
+remaining changes. `runArgs[N]` uses the zero-based position in the
+`runArgs` array. A removed entry uses its option number from the old record.
+
+Records from 0.8.2 have mount digests and positions, so some prior mount
+details are unavailable until a rebuild creates a new record. `up` explains
+when a container has no record or this client cannot read it. The key lives in
+the creating client's configuration directory.
+
+Podman can quote values supplied through mount variables. If a string mount
+uses a variable and resolves to withheld options or ambiguous fields, `up`
+and `rebuild` withhold raw Podman creation diagnostics. A Podman refusal
+names `workspaceMount` or `mounts[N]` as the setting that triggered
+withholding. The failure may be unrelated to the mount. Write the substituted
+option as a literal in `devcontainer.json` to see Podman's message. Literal
+mounts keep normal diagnostics, and SSH and private environment delivery
+failures report the stage that failed.
+
 ## Outside the supported runtime subset
 
 - Compose custom `container_name`, `include`, `extends`,
@@ -466,6 +508,16 @@ options, published ports, command override, and creation hooks.
 - GUI/browser port actions (`openBrowser`, `openPreview`), command-regex port
   selectors, and automatic port elevation (`elevateIfNeeded`)
 - Secrets metadata and unknown extensions remain inert
+
+## Sibling worktrees
+
+A new standalone container with its checkout mounted at `/workspaces/<name>`
+gets a writable, 1 GiB tmpfs at `/workspaces` unless another configured mount
+overlaps that path. From the checkout, run `git worktree add ../branch` to
+create a sibling worktree as the session user. These worktrees disappear when
+the container stops, while Git's registrations remain in the main checkout.
+Use a dedicated named volume under `/workspaces` for persistent worktrees.
+The provider checkout retains its own bind mount.
 
 ## Workspace identity and labels
 

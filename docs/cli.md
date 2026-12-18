@@ -26,6 +26,7 @@ sshpod customizations <workspace> [--provider <name>] [--tool <name>]
 
 # Providers and diagnostics
 sshpod provider list [--output text|json]
+sshpod provider show <name> [--check] [--output text|json]
 sshpod provider add <name> --type local [--podman <command>]
 sshpod provider add <name> --type ssh --host <ssh-config-host> [--podman <command>] [--ssh-arg <arg>]...
 sshpod provider delete <name>
@@ -107,7 +108,8 @@ sshpod up https://example.com/project.git --provider vm --name project-review --
 Repeated `up` reuses a running container, resumes any incomplete lifecycle hook
 or dotfiles installer, and checks the container's creation fingerprint. If the
 creation settings changed, `up` refuses to proceed and preserves the container
-and its run state. Revert the change or run [`rebuild`](#rebuild). Progress goes
+and its run state. See [creation drift](/devcontainer#configuration-changes-and-rebuilds)
+for what the error shows. Revert the change or run [`rebuild`](#rebuild). Progress goes
 to stderr; see
 [Troubleshooting](/troubleshooting#progress-and-verbosity).
 
@@ -185,6 +187,9 @@ Shows the provider, container, Podman state, checkout, Git ref, selected
 configuration, subdirectory, session user and mapping, observed runtime settings,
 requested and observed published ports, and any incomplete setup. Running
 containers also report start time, estimated uptime, and health when available.
+For a managed clone created without `--ref`, the text report shows
+`Git ref: none recorded` alongside the checked-out branch. Use `pull --ref BRANCH`
+to record the checked-out branch.
 The JSON field `agent_mount` reports whether the recorded agent directory is
 mounted, or `null` when unavailable. A live session is not required.
 `--health` opts into collecting a validated v1 cgroup v2 memory/CPU and
@@ -223,7 +228,12 @@ sshpod monitor <workspace> [--provider <name>] [--once] [--output text|json] \
 | `--herdr-machine <ID_OR_LABEL>` | Route debounced `sshpod:health` pressure notifications to a saved Herdr machine. |
 | `--herdr-workspace <ID>` | Publish short-lived `sshpod:health` resource tokens (and alerts) to a Herdr workspace. |
 
-Text uses the same memory and disk units as `status --health`. CPU is shown
+The default pressure threshold is 90% for each metric. Text uses the
+same memory and disk units as `status --health`. It labels
+`Workspace folder:`, `Disk pressure:`, and `Inode pressure:` when those
+metrics are available. Memory usage and pressure use the cgroup v2 working
+set, which subtracts inactive file cache from the total memory charge. JSON
+retains both `memory.current_bytes` and `memory.inactive_file_bytes`. CPU is shown
 as a rate in cores between samples. If a workspace has no memory or CPU limit,
 the CLI compares its usage with the provider's total memory or logical CPUs
 when available. It says when the host capacity is unavailable. JSON retains the
@@ -253,7 +263,9 @@ sshpod pull <workspace> [--provider <name>] [--allow <setting>]... [--ref <branc
 
 Pass `--forward-agent` (or configure `forwardAgent: true` on the provider) to
 fast-forward private SSH Git checkouts using the filtered agent relay; pass
-`--no-forward-agent` to disable forwarding for one invocation.
+`--no-forward-agent` to disable forwarding for one invocation. A failed fetch
+from an SSH remote with no forwarded agent suggests retrying with
+`--forward-agent`.
 
 Git runs in the container as the workspace user. The command requires the
 provider-managed checkout mounted read-write, with no overlapping mounts
@@ -275,8 +287,11 @@ after a successful update. For a `--subdir` target, mount the whole checkout
 read-write so pull can update the entire repository. Pull also checks the
 published-port configuration when `appPort` is requested.
 After changes to creation settings, run `up` to check for drift before rebuilding.
-If forced termination leaves `.git/sshpod-pull.lock`, confirm that no pull is
-active before removing that empty lock directory.
+If forced termination leaves a lock, the next pull names
+`.git/sshpod-pull.lock` in the checkout. Confirm that no pull is active before
+removing the empty directory. If the lock directory could not be created, the
+message points to the permissions of `.git`. If the workspace is missing or
+stopped, the error gives the `sshpod up` command for the selected target.
 
 ## Sessions
 
@@ -427,7 +442,10 @@ sshpod ssh-config --refresh [--file <path>]
 
 Existing entries keep omitted settings. Use `--check` to probe while writing
 or printing an entry. Use `--verify` for a read-only probe of an existing entry.
-Authorization flags are one-time operations.
+Authorization flags are one-time operations. Successful installation prints an
+`Authorized` line with the number and source of keys, even when the managed
+entry is unchanged and reported as `Kept`. With `--stdout`, the confirmation
+goes to stderr.
 
 See [OpenSSH and editors](/openssh) for persistent host keys and agent forwarding.
 
@@ -451,6 +469,7 @@ Manage local and SSH providers. A subcommand is required.
 
 ```sh
 sshpod provider list [--output text|json]
+sshpod provider show <name> [--check] [--output text|json]
 sshpod provider add <name> --type <local|ssh> [--host <host>] [--podman <command>] [--ssh-arg <arg>]...
 sshpod provider delete <name>
 ```
@@ -461,6 +480,9 @@ sshpod provider delete <name>
 | `--host <SSH_CONFIG_HOST>` | OpenSSH host, `user@host`, or `~/.ssh/config` alias. Required for `ssh`; rejected for `local`. |
 | `--podman <COMMAND>` | Podman-compatible executable or path. Defaults to `podman`. |
 | `--ssh-arg <ARG>` | OpenSSH argument to store; repeatable, leading hyphens allowed (`--ssh-arg=-o --ssh-arg=ConnectTimeout=20`). Rejected for `local`. |
+
+`provider show` displays the provider's configured `restart` policy and other
+settings. Add `--check` for the same readiness checks as `doctor --provider`.
 
 `provider delete` removes the provider and its workspace target bindings. Its
 containers and source directories are left in place.
@@ -482,8 +504,8 @@ checkouts. Optional tools such as the Dev Container CLI appear as skipped. A
 failed required check returns a nonzero exit status. Rootless mode, subordinate
 UID/GID mappings, SELinux, host capacity, and available login-lingering facts
 are also reported. When a provider opts into `restart: unless-stopped`,
-doctor checks whether `podman-restart.service` is enabled for boot. Advisory
-`warn` rows do not fail. See [provider readiness](/troubleshooting#provider-readiness).
+doctor reports both `Podman restart service` enablement and `Podman unless-stopped`
+support in the installed unit. Advisory `warn` rows do not fail. See [provider readiness](/troubleshooting#provider-readiness).
 
 ### `check`
 
@@ -505,8 +527,9 @@ and multiline `remoteEnv` values that native OpenSSH stdio will skip.
 
 ## JSON output
 
-`list`, `status`, `provider list`, and `doctor` accept `--output json` and print
-one JSON value to stdout; progress and errors stay on stderr.
+`list`, `status`, `provider list`, `provider show`, and `doctor` print one
+JSON value to stdout with `--output json`. `monitor` prints one JSON object
+per sample. Progress and errors stay on stderr.
 
 ```sh
 sshpod list --output json | jq '.[] | .workspace'
@@ -518,7 +541,11 @@ sshpod doctor --provider vm --output json | jq '.checks[] | select(.status == "f
 - `list`: array of `{workspace, targets}`; each target has `provider`, `state`,
   `source`, and `setup_pending`.
 - `provider list`: array of objects with `name`, `type`, `host` (null for local),
-  `podman`, `allow` (canonical provider grants), and `default`.
+  `podman`, `allow` (canonical provider grants), `restart` (`no` or
+  `unless-stopped`), and `default`.
+- `provider show`: selected provider settings including `restart`, effective
+  SSH settings when available, and configured workspace targets. The
+  `doctor` field contains readiness checks and facts with `--check`.
 - `doctor`: `podman_version`, or with `--provider`, `provider`, `checks`,
   `facts`, and `runtime`. Checks have `check`, `status` (`pass`, `warn`, `fail`,
   or `skip`), and `detail`. Required failures still produce JSON and exit nonzero;
@@ -536,6 +563,7 @@ or unreported mappings are `null`, while an observed empty list is `[]`.
 | --- | --- |
 | `workspace`, `provider`, `container`, `state`, `source` | Target identity and state; the same state names as `list` |
 | `devcontainer`, `git_ref`, `pending_hook`, `setup` | Selected configuration, requested ref, pending hook; setup is `complete`, `pending-hooks`, `interrupted-rebuild`, or `pending-purge` |
+| `git_checkout_ref`, `git_branch`, `git_remote_ref`, `git_warnings` | Recorded typed ref, current branch, observed origin ref, and ref warnings. `git_ref` and `git_checkout_ref` are `null` for a clone without a recorded ref. |
 | `subdir`, `subdir_error` | Saved subdirectory and verification error, if any; a configuration failure can preserve known container state |
 | `remote_user`, `remote_user_source`, `image_metadata` | Effective session user and source (`project`, `image metadata`, `default`, or `automatic mapping`); metadata is `recorded`, `legacy`, or `unavailable` |
 | `user_mapping` | `recorded`, `observed`, and `mismatch`; unknown or incomparable information is `null` |

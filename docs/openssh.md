@@ -207,6 +207,8 @@ Include ~/.ssh/sshpod
 New directories use mode `0700` and the managed file uses mode `0600`.
 Deleting a workspace also attempts to remove its managed entry. The client
 config stays under your control. Use the reported alias in OpenSSH, Herdr, or your editor.
+If entry cleanup fails after `delete`, sshpod reports a warning according to
+`SSHPOD_LOG_LEVEL`. The workspace deletion still succeeds.
 
 ```sh
 ssh demo.vm.sshpod
@@ -217,7 +219,10 @@ Re-running `ssh-config` preserves the recorded login user, forwarding setting,
 transport and other connection options unless you change them. A new entry uses
 native stdio and `ForwardAgent no`. Use `--stdio` to select the default native
 server again. Use `--remove` to remove the managed entry or `--stdout` to print
-a raw snippet for your own configuration.
+a raw snippet for your own configuration. An unchanged entry is reported as
+`Kept` with its file path. If you authorize keys, sshpod also prints an
+`Authorized` line with the number and source of the distinct keys, including
+keys already present. With `--stdout`, that confirmation goes to stderr.
 
 Use [`sshConfigPath`](/config#managed-openssh-files) for a different default or
 `--file PATH` to select one file. Include that file from your OpenSSH client
@@ -345,6 +350,18 @@ arguments because the session owns stdin. Multi-line values, values over
 provider, with a warning naming the variable. Build arguments and Feature
 options keep their existing handling. `--env NAME` avoids putting a value in
 shell history, but does not eliminate these process-argument exceptions.
+
+Native OpenSSH stdio normally stages its resolved `remoteEnv` in a private
+directory in the workspace's `/dev/shm`. If that location is unavailable or
+full, it uses `/tmp` and warns if `/tmp` is on disk. The staged environment
+is removed when the session closes or the client disconnects before launch.
+A hard kill can leave a disk-backed file behind until rebuild. Free space
+in `/dev/shm` or mount a tmpfs at `/tmp` to keep the staging in memory.
+Use [session secrets](/secrets) for sensitive files.
+
+When native stdio checks a configuration containing escaped `remoteEnv`
+values, it reports an `sshd -T` failure separately. The OpenSSH 8.7 guidance
+applies when the check succeeds but the values cannot be read back correctly.
 
 ## User environment probe
 

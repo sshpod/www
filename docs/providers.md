@@ -59,6 +59,11 @@ Text output lists provider type, host, Podman command, default selection, and
 runtime grants. JSON includes an `allow` array of canonical approval identifiers.
 See [runtime approvals](/config#runtime-approvals).
 
+Use `sshpod provider show <name>` to see one provider's settings, including
+`Restart: no` or `Restart: unless-stopped`, and its workspace targets. Both
+`provider show --output json` and `provider list --output json` include the
+`restart` field.
+
 ## Deleting a provider
 
 ```sh
@@ -252,11 +257,15 @@ providers:
     restart: unless-stopped
 ```
 
-As the rootless Podman user on the provider, enable the boot unit with
-`systemctl --user enable podman-restart.service`. Enable lingering for that
-account and verify the unit with `sshpod doctor --provider sandbox`. Use a Podman
-release whose boot unit honors `unless-stopped` and skips explicitly stopped
-containers. Boot starts run through Podman. Run `sshpod up` afterwards to
+Run `sshpod doctor --provider sandbox` to check the installed boot unit.
+When doctor advises enabling it, use `systemctl --user enable podman-restart.service`
+as the rootless Podman user and enable lingering for that account. Use a
+Podman release whose boot unit honors `unless-stopped` and skips explicitly stopped
+containers. Upstream Podman 5.8.0 added boot selection for this policy, and
+5.8.2 fixed shutdown handling. Distribution packages may backport those changes.
+If the installed unit starts only `always` containers, enabling it cannot help
+these workspaces. Doctor skips the enablement advice in that case. A
+supported unit may name Podman by either its path or its resolved symlink path. Boot starts run through Podman. Run `sshpod up` afterwards to
 reconcile secret mappings. Compose services use their own restart settings.
 [Podman restart policies](https://docs.podman.io/en/stable/markdown/podman-create.1.html#restart-policy)
 

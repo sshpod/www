@@ -76,7 +76,8 @@ are stored under `targetOptions.<workspace>.<provider>`. See
 
 Optional release-source override for the pinned [`sshpod-agent`](https://github.com/sshpod/agent)
 companion binary (used only when you explicitly opt into
-`ssh-config --sshpod-agent`, `status --health`, or `monitor`):
+`ssh-config --sshpod-agent`, `status --health`, or `monitor`). Mirrors must
+provide the pinned release, sshpod-agent 0.1.3:
 
 ```yaml
 sshpodAgent:

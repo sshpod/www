@@ -67,7 +67,7 @@ Build settings:
 | Build output directory | `docs/.vitepress/dist` |
 | Root directory | `/` |
 
-`.node-version` pins Node 20 for the Cloudflare build image. The custom domain
+`.node-version` pins Node 26 for the Cloudflare build image. The custom domain
 `www.sshpod.com` is set in the Cloudflare Pages project, not in this repo.
 
 `docs/public/_headers` is picked up by Cloudflare Pages and sets

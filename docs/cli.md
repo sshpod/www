@@ -98,6 +98,9 @@ there. Later starts reuse that checkout and its edits. See
 [Git refs, submodules, and subdirectories](/providers#how-a-remote-workspace-is-materialized)
 for selection and checkout restrictions.
 
+The clone and any initial ref fetch use the provider account's Git credentials.
+`--forward-agent` enables the client agent inside the workspace after checkout.
+
 ```sh
 sshpod up myproject --provider local
 sshpod up https://example.com/project.git --provider local
@@ -432,7 +435,7 @@ sshpod ssh-config --refresh [--file <path>]
 | `--sshd-config <PATH>` | Absolute container path to a custom `sshd_config` (uses `--stdio`). |
 | `--sshpod-agent` | Opt-in embedded SSH fallback for minimal images without `openssh-server`. Stages the pinned, SHA-256-verified `sshpod-agent` binary on demand and shares the same Host alias, host-key path, and `authorized_keys` contract as `--stdio`. Conflicts with `--stdio`, `--sshd-config`, and `--port`. |
 | `--port <PORT>` | Relay to an SSH server already listening on this container loopback port (requires `socat` or BusyBox `nc` and an isolated network namespace). Conflicts with `--stdio` and `--sshpod-agent`. |
-| `--user <USER>` | OpenSSH login user inside the workspace. `--check` tries to detect the session user when the entry has no saved user and `--user` is omitted. |
+| `--user <USER>` | OpenSSH login user inside the workspace. When omitted, `--check` and the authorization flags try to detect the session user for an entry without a saved `User`. |
 | `--check` | Verify that the OpenSSH connection receives an SSH identification line before writing or printing. |
 | `--forward-agent`, `--no-forward-agent` | Enable or disable agent forwarding for an OpenSSH host entry. |
 | `--verify` | Check an existing entry and probe the workspace read-only. |
@@ -445,10 +448,11 @@ sshpod ssh-config --refresh [--file <path>]
 
 Existing entries keep omitted settings. Use `--check` to probe while writing
 or printing an entry. Use `--verify` for a read-only probe of an existing entry.
-Authorization flags are one-time operations. Successful installation prints an
+Authorization flags are one-time operations. They install keys for the
+workspace session user. Successful installation prints an
 `Authorized` line with the number and source of keys, even when the managed
 entry is unchanged and reported as `Kept`. With `--stdout`, the confirmation
-goes to stderr.
+and any user detection report go to stderr.
 
 See [OpenSSH and editors](/openssh) for persistent host keys and agent forwarding.
 

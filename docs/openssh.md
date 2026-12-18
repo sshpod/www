@@ -252,9 +252,13 @@ the banner for native stdio and loopback. Native stdio needs an existing host
 key. For the embedded server, verify checks workspace access and applicable
 keys and skips the banner because the server would need staging.
 
-`--check` still probes before writing or printing an entry. It can fill in
-a missing login user. Use your OpenSSH client to test a full login with the
-client's host-key and authentication settings.
+`--check` probes before writing or printing an entry. Both `--check` and
+the authorization flags fill in a missing `User` when sshpod can resolve
+the workspace session login. This works with native stdio, `--sshpod-agent`,
+and `--port`, including entries printed with `--stdout`. An explicit
+`--user` takes precedence over a saved `User`. If lookup fails, OpenSSH
+uses its configured login name. Use your OpenSSH client to test a full
+login with the client's host-key and authentication settings.
 
 ## Relay networking
 

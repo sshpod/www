@@ -218,12 +218,47 @@ repository and requires that full read-write mount.
 [`sshpod pull`](/cli#pull) fast-forwards a clean running managed Git checkout
 (local or SSH) from its current branch's upstream. It runs Git inside the
 container as the workspace user. Detached or diverged branches need manual Git
-work.
+work. Use a repeatable `--allow SETTING` with an explicit provider to approve
+elevated runtime settings for this pull only.
 
-A running workspace survives client disconnection. `shutdownAction: none` is
-accepted; `down` explicitly stops it. On systemd providers, `doctor --provider`
-can warn about disabled login lingering because logout policy may stop rootless
-Podman. `status` reports start time, uptime, and health when available.
+`shutdownAction: none` lets the workspace keep running when clients disconnect.
+On a systemd provider, enable lingering for the rootless Podman login account
+when workspaces should stay available after the last SSH session ends. Run this
+on the provider with the provider login account in place of `USER`.
+
+```sh
+sudo loginctl enable-linger USER
+```
+
+Lingering keeps the systemd user manager running after logout and starts it
+at boot. `sshpod doctor --provider sandbox` reports the setting when available.
+[loginctl manual](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html)
+
+### Recover after a provider reboot
+
+Standalone workspaces stay stopped after a reboot by default. Start the existing
+container with `sshpod up myproject --provider sandbox`. Its checkout and persistent
+storage remain available. The reboot clears tmpfs secrets. `up` republishes
+configured mappings, and you can deliver files added with `secret put` again.
+
+To opt in to boot restart for newly created or rebuilt standalone workspaces,
+add `restart: unless-stopped` to the provider entry in your client config.
+
+```yaml
+providers:
+  sandbox:
+    type: ssh
+    host: my-server
+    restart: unless-stopped
+```
+
+As the rootless Podman user on the provider, enable the boot unit with
+`systemctl --user enable podman-restart.service`. Enable lingering for that
+account and verify the unit with `sshpod doctor --provider sandbox`. Use a Podman
+release whose boot unit honors `unless-stopped` and skips explicitly stopped
+containers. Boot starts run through Podman. Run `sshpod up` afterwards to
+reconcile secret mappings. Compose services use their own restart settings.
+[Podman restart policies](https://docs.podman.io/en/stable/markdown/podman-create.1.html#restart-policy)
 
 ::: info Upgrading from sshpod 0.2.0 `sync`
 `sshpod sync` was removed in favor of Git-bootstrapped workspaces. Workspaces

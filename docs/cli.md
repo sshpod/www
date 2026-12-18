@@ -11,14 +11,17 @@ sshpod delete <workspace> [--provider <name>] [--purge [--force]]
 sshpod status <workspace> [--provider <name>] [--health] [--secrets] [--output text|json]
 sshpod monitor <workspace> [--provider <name>] [--once] [--output text|json] [--interval <seconds>] [--memory-threshold <pct>] [--cpu-threshold <pct>] [--disk-threshold <pct>] [--inode-threshold <pct>] [--herdr-machine <id-or-label>] [--herdr-workspace <id>]
 sshpod logs <workspace> [--provider <name>]
-sshpod pull <workspace> [--provider <name>] [--forward-agent | --no-forward-agent]
+sshpod pull <workspace> [--provider <name>] [--allow <setting>]... [--ref <branch>] [--forward-agent | --no-forward-agent]
 
 # Sessions
 sshpod ssh <workspace> [--provider <name>] [--start | --recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]...
 sshpod exec <workspace> [--provider <name>] [--recover] [--forward-agent | --no-forward-agent] [--git-identity] [--env <NAME[=VALUE]>]... [--env-file <path>]... -- <command>...
 sshpod secret put|rm|map|unmap|maps <workspace> ...
 sshpod forward <workspace> [--provider <name>] [--close-wait <seconds>] [[LOCAL:]REMOTE]
-sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --sshpod-agent | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --sshpod-agent | --port <port>] [--user <user>] [--check] [--forward-agent | --no-forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout]
+sshpod ssh-config <workspace> --remove [--provider <name>] [--file <path>]
+sshpod ssh-config --verify <workspace> [--provider <name>] [--file <path>]
+sshpod ssh-config --refresh [--file <path>]
 sshpod customizations <workspace> [--provider <name>] [--tool <name>]
 
 # Providers and diagnostics
@@ -210,15 +213,22 @@ sshpod monitor <workspace> [--provider <name>] [--once] [--output text|json] \
 
 | Flag | Meaning |
 | --- | --- |
-| `--once` | Collect one sample, evaluate thresholds, and exit. |
+| `--once` | Take a baseline and report one sample, then exit. |
 | `--output text\|json` | Emit human-readable text or one v1 JSON sample per line (NDJSON). |
 | `--interval <SECONDS>` | Sampling interval (`1`–`3600` seconds; agent default `5`). |
-| `--memory-threshold <PERCENT>` | Alert threshold (`1`–`100`) for cgroup v2 `memory.max`. |
-| `--cpu-threshold <PERCENT>` | Alert threshold (`1`–`100`) for cgroup v2 CPU quota. |
+| `--memory-threshold <PERCENT>` | Alert threshold (`1`–`100`) as a share of the workspace memory limit or provider memory if unlimited. |
+| `--cpu-threshold <PERCENT>` | Alert threshold (`1`–`100`) as a share of the workspace CPU quota or provider CPUs if unlimited. |
 | `--disk-threshold <PERCENT>` | Alert threshold (`1`–`100`) for usable workspace disk space. |
 | `--inode-threshold <PERCENT>` | Alert threshold (`1`–`100`) for usable workspace inodes. |
 | `--herdr-machine <ID_OR_LABEL>` | Route debounced `sshpod:health` pressure notifications to a saved Herdr machine. |
 | `--herdr-workspace <ID>` | Publish short-lived `sshpod:health` resource tokens (and alerts) to a Herdr workspace. |
+
+Text uses the same memory and disk units as `status --health`. CPU is shown
+as a rate in cores between samples. If a workspace has no memory or CPU limit,
+the CLI compares its usage with the provider's total memory or logical CPUs
+when available. It says when the host capacity is unavailable. JSON retains the
+raw counters and includes `host_capacity` and `cpu_usage_hundredths_of_a_core`.
+Herdr reporting comes from the pinned agent and uses its container limits.
 
 ### `logs`
 
@@ -238,7 +248,7 @@ the workspace was deleted. See [Troubleshooting](/troubleshooting#provisioning-l
 Fast-forward a running managed Git workspace checkout.
 
 ```sh
-sshpod pull <workspace> [--provider <name>] [--forward-agent | --no-forward-agent]
+sshpod pull <workspace> [--provider <name>] [--allow <setting>]... [--ref <branch>] [--forward-agent | --no-forward-agent]
 ```
 
 Pass `--forward-agent` (or configure `forwardAgent: true` on the provider) to
@@ -252,10 +262,18 @@ and fast-forwards only a clean checkout without losing local commits or ignored
 files. Detached or diverged branches require manual Git work. Wait for other
 checkout writers before pulling.
 
-Pull validates configuration, runtime settings, current provider approvals
-(including recorded Feature requests), and publishing safety when `appPort`
-is requested. It has no `--allow` or `--recover` option. For a `--subdir` target,
-mount the whole checkout read-write; pull updates the entire repository.
+Pull checks runtime and recorded Feature requests against provider grants and
+any repeatable `--allow SETTING` grants for this invocation. Temporary grants
+require an explicit `--provider`. For example:
+
+```sh
+sshpod pull demo --provider vm --allow selinux-label-disable
+```
+
+Use `--ref BRANCH` to record the current checked-out branch for the workspace
+after a successful update. For a `--subdir` target, mount the whole checkout
+read-write so pull can update the entire repository. Pull also checks the
+published-port configuration when `appPort` is requested.
 After changes to creation settings, run `up` to check for drift before rebuilding.
 If forced termination leaves `.git/sshpod-pull.lock`, confirm that no pull is
 active before removing that empty lock directory.
@@ -333,8 +351,9 @@ sshpod secret maps <workspace> [--provider <name>]
 
 `put` streams 1 to 64 regular files (up to 1 MiB combined) into a verified
 container tmpfs and atomically replaces the managed link at `--to` with the new
-set. `rm` removes that link and its files. Neither command starts the workspace
-or runs lifecycle hooks.
+set. `rm` removes that link and its files. Both commands confirm the destination
+on success, and `put` includes the number of files published. They operate on
+a running workspace without invoking lifecycle hooks.
 
 `map`, `unmap` and `maps` manage [automatic mappings](/secrets#automatic-mappings)
 in your sshpod configuration, paths only. `maps` and `unmap` work offline, and
@@ -383,26 +402,34 @@ managed `# sshpod Start <alias>` / `# sshpod End <alias>` block into
 `~/.ssh/sshpod` (or `sshConfigPath` in [`config.yaml`](/config)).
 
 ```sh
-sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --sshpod-agent | --port <port>] [--user <user>] [--check] [--forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout | --remove]
+sshpod ssh-config <workspace> [--provider <name>] [--stdio [--sshd-config <path>] | --sshpod-agent | --port <port>] [--user <user>] [--check] [--forward-agent | --no-forward-agent] [--authorize-agent] [--authorize-key <path>]... [--file <path> | --stdout]
+sshpod ssh-config <workspace> --remove [--provider <name>] [--file <path>]
+sshpod ssh-config --verify <workspace> [--provider <name>] [--file <path>]
+sshpod ssh-config --refresh [--file <path>]
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--stdio` | Default when `--port` and `--sshpod-agent` are omitted. Run `sshd -i` directly over container stdin/stdout. Needs `openssh-server` in the image; no background daemon, `socat`, or TCP port required. Conflicts with `--port` and `--sshpod-agent`. |
+| `--stdio` | Select native OpenSSH, the default for a new entry. Run `sshd -i` directly over container stdin/stdout. Needs `openssh-server` in the image; no background daemon, `socat`, or TCP port required. Conflicts with `--port` and `--sshpod-agent`. |
 | `--sshd-config <PATH>` | Absolute container path to a custom `sshd_config` (uses `--stdio`). |
 | `--sshpod-agent` | Opt-in embedded SSH fallback for minimal images without `openssh-server`. Stages the pinned, SHA-256-verified `sshpod-agent` binary on demand and shares the same Host alias, host-key path, and `authorized_keys` contract as `--stdio`. Conflicts with `--stdio`, `--sshd-config`, and `--port`. |
 | `--port <PORT>` | Relay to an SSH server already listening on this container loopback port (requires `socat` or BusyBox `nc` and an isolated network namespace). Conflicts with `--stdio` and `--sshpod-agent`. |
-| `--user <USER>` | OpenSSH login user inside the workspace. Auto-detected via `id -un` when `--check` is set and `--user` is omitted. |
+| `--user <USER>` | OpenSSH login user inside the workspace. `--check` tries to detect the session user when the entry has no saved user and `--user` is omitted. |
 | `--check` | Verify that the OpenSSH connection receives an SSH identification line before writing or printing. |
-| `--forward-agent` | Emit `ForwardAgent yes` instead of the default `ForwardAgent no`. |
+| `--forward-agent`, `--no-forward-agent` | Enable or disable agent forwarding for an OpenSSH host entry. |
+| `--verify` | Check an existing entry and probe the workspace read-only. |
+| `--refresh` | Repair the executable path in managed entries. Use `--file` to scope the repair. |
 | `--authorize-agent` | Validate public keys from the client's SSH agent (`ssh-add -L`) and merge them atomically into the workspace user's `~/.ssh/authorized_keys`. |
 | `--authorize-key <PATH>` | Validate a local `.pub` file and merge it into `~/.ssh/authorized_keys`. Repeatable. |
-| `--file <PATH>` | Write or remove the managed block in `<PATH>` instead of `~/.ssh/sshpod` (or `sshConfigPath`). |
-| `--stdout` | Print the raw `Host` entry to stdout without modifying any file. |
+| `--file <PATH>` | Select a managed file. sshpod remembers explicit destinations on write. |
+| `--stdout` | Print a raw `Host` entry to stdout. |
 | `--remove` | Remove this workspace's managed block from `~/.ssh/sshpod` (or `--file <PATH>`). |
 
-See [OpenSSH and editors](/openssh) for the connection architecture, persistent
-host-key volumes, and agent forwarding.
+Existing entries keep omitted settings. Use `--check` to probe while writing
+or printing an entry. Use `--verify` for a read-only probe of an existing entry.
+Authorization flags are one-time operations.
+
+See [OpenSSH and editors](/openssh) for persistent host keys and agent forwarding.
 
 ### `customizations`
 
@@ -454,7 +481,9 @@ non-interactive authentication, Git, and the utilities used for remote
 checkouts. Optional tools such as the Dev Container CLI appear as skipped. A
 failed required check returns a nonzero exit status. Rootless mode, subordinate
 UID/GID mappings, SELinux, host capacity, and available login-lingering facts
-are also reported. Advisory `warn` rows do not fail. See [provider readiness](/troubleshooting#provider-readiness).
+are also reported. When a provider opts into `restart: unless-stopped`,
+doctor checks whether `podman-restart.service` is enabled for boot. Advisory
+`warn` rows do not fail. See [provider readiness](/troubleshooting#provider-readiness).
 
 ### `check`
 
@@ -471,7 +500,8 @@ together, and lists checks that need the provider. With `--provider`, it also
 runs the provider readiness checks. It never clones, builds, or runs hooks.
 Approval requirements are advisory here; creation enforces them. The report also
 covers local Feature runtime requests, effective `userEnvProbe`, accepted
-`waitFor`, `appPort`, host requirement warnings, and SSH subdirectory selection.
+`waitFor`, `appPort`, host requirement warnings, SSH subdirectory selection,
+and multiline `remoteEnv` values that native OpenSSH stdio will skip.
 
 ## JSON output
 
@@ -513,6 +543,7 @@ or unreported mappings are `null`, while an observed empty list is `[]`.
 | `recorded_raw_run_args` | Ordered option names recorded at creation, never values; `[]` for a new container without raw options, `null` for missing or invalid records |
 | `requested_ports` | Canonical requested `appPort` mappings; `[]` for none, `null` if unavailable or Compose |
 | `published_ports` | Observed running-container bindings; `[]` for none, `null` for stopped, unavailable, or Compose containers |
+| `workspace_health` | Only with `--health`. The validated memory, CPU, disk and inode snapshot, or `null` when unavailable. |
 | `secrets`, `secrets_skipped`, `secrets_incomplete` | Only with `--secrets`: one object per published generation with `path`, `entries`, `current`, `published_at` (Unix seconds) and `age_seconds`; `null` when unavailable. The flags mark skipped incomplete entries and mounts that could not be inspected |
 | `started_at`, `uptime_seconds`, `health` | Running-container RFC 3339 start time, uptime estimated from the client clock, and Podman health; unavailable observations are `null` |
 

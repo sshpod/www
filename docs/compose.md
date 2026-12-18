@@ -157,6 +157,10 @@ rebuilding. It checks the container image before running any container hook.
 
 ## Changes and limits
 
+Compose boot restart follows the service's restart policy. The provider's
+[`restart: unless-stopped`](/providers#recover-after-a-provider-reboot) setting
+applies to standalone workspace containers.
+
 sshpod detects drift in the resolved Compose model, including values read from
 `.env` or service environment files. To apply a change, run `delete` followed by
 `up` with the same workspace name, provider, and source to keep the volumes.

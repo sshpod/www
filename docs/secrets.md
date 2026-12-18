@@ -106,7 +106,8 @@ when one is missing.
 ## Publishing and replacing
 
 `secret put` publishes 1 to 64 regular files, up to 1 MiB combined, under the
-target directory using their basenames. Symlinks anywhere in a client path,
+target directory using their basenames. On success it confirms the number of
+files and the workspace destination. Symlinks anywhere in a client path,
 directories, FIFOs and devices are refused, and every file is opened and checked
 before any byte is sent.
 
@@ -131,7 +132,8 @@ unchanged. With `--output json`, see the `secrets` fields in the
 
 `secret rm` removes only a link sshpod published for that target, then deletes
 the listed files and their directories without recursive removal. Removing an
-absent target succeeds, so it is safe to retry.
+absent target succeeds, so it is safe to retry. The command confirms the
+workspace destination after a successful removal.
 
 ## Security limits
 

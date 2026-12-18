@@ -23,9 +23,10 @@ remote host for an `ssh` provider:
 - A `podman compose` backend (optional — only needed for [Compose workspaces](/compose))
 - `@devcontainers/cli` 0.92.0 or newer, `setsid`, and `mkfifo` (optional — only needed for projects that use Dev Container `features`; local Features also need Bash, GNU `tar`, coreutils, and findutils)
 
-Inside containers that use [`sshpod forward`](/cli#forward) or [`sshpod ssh-config`](/cli#ssh-config):
+Container tools depend on the access method:
 
-- `socat` or BusyBox `nc`
+- Install `socat` or BusyBox `nc` for [TCP forwarding](/cli#forward) or the OpenSSH loopback relay (`ssh-config --port`).
+- Install `openssh-server` for the default [OpenSSH stdio transport](/openssh#start-openssh-over-stdio-stdio). The optional embedded transport uses the verified sshpod-agent.
 
 sshpod does not provision machines. A remote host must already exist, be
 reachable through OpenSSH, and have Podman installed.
@@ -72,9 +73,9 @@ Linux releases also attach an `.rpm` and a `.deb`, both installing the binary to
 `/usr/bin/sshpod`. The DEB declares no dependencies because the binary is static.
 
 ```sh
-sudo dnf install ./sshpod-<version>.x86_64.rpm
+sudo dnf install ./sshpod-<version>-1.x86_64.rpm
 # or
-sudo dpkg -i ./sshpod_<version>_amd64.deb
+sudo dpkg -i ./sshpod_<version>-1_amd64.deb
 ```
 
 Releases are published from tags on
@@ -88,10 +89,13 @@ sshpod --version
 sshpod doctor
 ```
 
-`sshpod -V` prints the package version (for example, `sshpod 0.6.0`).
+`sshpod -V` prints the package version (for example, `sshpod 0.8.1`).
 `sshpod --version` also includes the nine-character source Git commit and commit
 date in parentheses when built from Git (or the nine-character commit alone for
 packaged crates).
+
+After upgrading, run [`sshpod ssh-config --refresh`](/openssh#refresh-or-verify-entries)
+if managed OpenSSH entries still reference an older executable.
 
 `sshpod doctor` runs `podman --version` locally and reports it:
 

@@ -1,9 +1,8 @@
 # OpenSSH and editors
 
 `sshpod ssh` opens a shell in any running workspace without extra setup. When
-you want a regular OpenSSH client, [Herdr](https://herdr.dev), or an editor
-with Remote SSH support, connect over OpenSSH directly—without installing a
-custom agent inside the container.
+you want an OpenSSH client, [Herdr](https://herdr.dev), or an editor
+with Remote SSH support, use one of the workspace's OpenSSH transports.
 
 <img class="d2-diagram d2-light" src="/openssh-flow.svg" alt="OpenSSH connection flows in sshpod: direct sshpod ssh/exec, recommended ProxyCommand ssh-proxy --stdio starting sshd -i with a persistent host-key volume, and legacy --port loopback relay" />
 <img class="d2-diagram d2-dark" src="/openssh-flow-dark.svg" alt="OpenSSH connection flows in sshpod: direct sshpod ssh/exec, recommended ProxyCommand ssh-proxy --stdio starting sshd -i with a persistent host-key volume, and legacy --port loopback relay" />
@@ -107,12 +106,12 @@ If your `devcontainer.json` uses a stock `image` without a `Dockerfile`, install
 `openssh-server` in `postCreateCommand` (for example
 `sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-server`).
 
-To copy the public keys from your local SSH agent into a running workspace
-(public keys only; never private keys):
+Use `--authorize-agent` to add public keys listed by your local agent, or
+specify a client key with repeatable `--authorize-key PATH`. sshpod merges
+validated keys into the workspace session user's authorized-key file.
 
 ```sh
-ssh-add -L | sshpod exec demo --provider vm -- \
-  sh -c 'umask 077 && mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" && cat > "$HOME/.ssh/authorized_keys" && chmod 600 "$HOME/.ssh/authorized_keys"'
+sshpod ssh-config demo --provider vm --authorize-agent --check
 ```
 
 By default `--stdio` runs `sshd -i` with public-key authentication only,
@@ -140,6 +139,13 @@ To supply your own `sshd_config`, pass `--sshd-config /etc/ssh/workspace_sshd_co
 with an absolute path inside the container. In that mode the configuration file
 and its host keys must be readable by the workspace session user, and your
 project manages host-key persistence.
+
+The default native stdio server stages single-line `remoteEnv` values
+privately. It skips multiline values and warns with each variable name, so the
+workspace remains accessible with the remaining environment. `check` warns
+about literal and locally resolved multiline values. `up` also checks values
+resolved for the selected provider. For sensitive data, use
+[session secrets](/secrets).
 
 ### Embedded SSH fallback without `openssh-server` (`--sshpod-agent`)
 
@@ -190,58 +196,60 @@ stdio relay. Keep host keys across rebuilds so clients do not see a changed key.
 
 ## Generate and manage a host entry
 
-By default, `sshpod ssh-config` uses `--stdio` and manages `# sshpod Start <alias>`
-/ `# sshpod End <alias>` blocks inside `~/.ssh/sshpod` (configurable via
-`sshConfigPath` in [`config.yaml`](/config) or `--file <PATH>`, such as
-`~/.ssh/config.d/sshpod`). It keeps standard OpenSSH host-key verification
-enabled, creates missing directories with `0700` and the file with `0600`, and
-automatically cleans up the block on `sshpod delete` / `delete --purge`.
+Add this line near the top of your OpenSSH client config, usually
+`~/.ssh/config`. OpenSSH generally uses the first matching value.
 
-Add `Include ~/.ssh/sshpod` at the top of `~/.ssh/config` once, then authorize
-your agent keys and register the workspace entry in one command:
-
-```sh
-sshpod up demo --provider vm
-sshpod ssh-config demo --provider vm --authorize-agent --check
+```text
+Include ~/.ssh/sshpod
 ```
 
-With `--check`, sshpod verifies that `sshd -i` answers with an SSH
-identification line and automatically detects the container login user (`id -un`)
-when `--user` is omitted. Pass `--authorize-key <PATH>` (repeatable) to
-authorize explicit `.pub` files instead of (or alongside) `--authorize-agent`.
-
-To print the raw `Host` block without modifying `~/.ssh/sshpod`, pass `--stdout`;
-to remove one managed entry, pass `--remove`:
-
-```sh
-sshpod ssh-config demo --provider vm --stdout --check
-sshpod ssh-config demo --provider vm --remove
-```
-
-Or for a container already running a loopback SSH daemon (`--port`):
-
-```sh
-sshpod ssh-config demo --provider vm --port 2222 --user developer --check
-```
-
-Then connect with the alias directly, or register it in Herdr or your editor:
+`sshpod ssh-config` writes marked entries to `~/.ssh/sshpod` by default.
+New directories use mode `0700` and the managed file uses mode `0600`.
+Deleting a workspace also attempts to remove its managed entry. The client
+config stays under your control. Use the reported alias in OpenSSH, Herdr, or your editor.
 
 ```sh
 ssh demo.vm.sshpod
 herdr machine add demo.vm.sshpod
 ```
 
-Use the same alias in your editor. The entry calls sshpod by its absolute path,
-so editors work even when their `PATH` differs from your shell's. Regenerate it
-if you move the binary or an upgrade removes the referenced executable.
-Regenerate entries for targets with dots or underscores in their names, and
-always use the alias printed by the current command.
+Re-running `ssh-config` preserves the recorded login user, forwarding setting,
+transport and other connection options unless you change them. A new entry uses
+native stdio and `ForwardAgent no`. Use `--stdio` to select the default native
+server again. Use `--remove` to remove the managed entry or `--stdout` to print
+a raw snippet for your own configuration.
 
-`--check` verifies that the running workspace's OpenSSH connection receives an
-SSH identification line before writing or printing the entry. It uses
-non-interactive SSH on providers, stops after 30 seconds, and does not
-authenticate as the container user. Authentication and host-key verification
-are done by your OpenSSH client and the container's OpenSSH server.
+Use [`sshConfigPath`](/config#managed-openssh-files) for a different default or
+`--file PATH` to select one file. Include that file from your OpenSSH client
+config. sshpod remembers explicit destinations. A new file inherits the saved
+connection settings and leaves the earlier copy in place. Remove a copy with
+`--remove --file PATH`.
+
+## Refresh or verify entries
+
+```sh
+sshpod ssh-config --refresh
+sshpod ssh-config --verify demo --provider vm
+```
+
+sshpod records a verified absolute executable path and preserves a stable
+symlink when available. Run the current sshpod through its normal `PATH` or
+stable symlink and use `--refresh` to repair existing managed files after moving
+or upgrading sshpod. This changes only executable paths in marked entries
+in the default file and remembered destinations. Use `--refresh --file PATH`
+for one file, including an older custom file that sshpod has yet to remember.
+If a marked block cannot be parsed safely, sshpod reports the problem and
+leaves that file intact.
+
+`--verify` reads the saved entry, checks the recorded executable, and probes
+the running workspace without changing files or authorizing keys. It checks
+the banner for native stdio and loopback. Native stdio needs an existing host
+key. For the embedded server, verify checks workspace access and applicable
+keys and skips the banner because the server would need staging.
+
+`--check` still probes before writing or printing an entry. It can fill in
+a missing login user. Use your OpenSSH client to test a full login with the
+client's host-key and authentication settings.
 
 ## Relay networking
 
@@ -260,12 +268,12 @@ but that entry cannot relay to it.
 
 ## Agent forwarding
 
-The generated entry defaults to `ForwardAgent no`. When Git or a signing tool
-inside the workspace needs your SSH agent, start a local agent, load a key, and
-opt in:
+New entries default to `ForwardAgent no`. When Git or a signing tool inside
+the workspace needs your SSH agent, load the key into your local agent and
+enable forwarding. Use `--no-forward-agent` to turn forwarding off.
 
 ```sh
-sshpod ssh-config demo --provider vm --forward-agent --authorize-agent --check
+sshpod ssh-config demo --provider vm --forward-agent
 ssh demo.vm.sshpod ssh-add -l
 ```
 
@@ -367,8 +375,9 @@ On SSH providers, `ssh` probes only for an attach hook that launches a command
 (or reuses a startup probe with `--start`). The shell itself starts in the
 selected mode, so its profile assignments happen after `remoteEnv` and session
 overrides and may replace them. After a failed default-mode probe it starts
-without those flags. SSH `exec` neither probes nor applies probe values; an
-explicit mode other than `none` warns. For a command that needs startup files:
+without those flags. SSH `exec` skips the probe. Set `SSHPOD_LOG_LEVEL=debug`
+to see this diagnostic. Run a login shell explicitly for a command that needs
+startup files.
 
 ```sh
 sshpod exec demo --provider vm -- sh -lc 'command -v git'
@@ -379,8 +388,9 @@ and a 1 MiB output limit. Startup files must work without input or a terminal.
 An explicit mode makes probe failure fatal and leaves hooks pending; the
 default mode warns and continues without the captured environment. Set `none`
 to disable it. Probe output and values never appear in diagnostics or logs.
-Values that cannot use private-file transport are dropped rather than placed
-in arguments. Changing the probe mode needs no rebuild.
+Values that cannot use private-file transport are dropped. Debug logging
+lists the skipped names and reasons without showing values. Changing the
+probe mode needs no rebuild.
 
 ## Recovery sessions
 

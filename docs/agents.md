@@ -11,8 +11,8 @@ it and lets you reattach from anywhere.
 - **The provider** is an always-on Linux machine with rootless Podman that you
   reach over SSH: a home server, a VM or a cloud instance.
 - **The workspace** is a Dev Container that sshpod starts from your repository's
-  `devcontainer.json`. It stays up when every client disconnects, until you run
-  `sshpod down`.
+  `devcontainer.json`. sshpod leaves it running when clients disconnect.
+  Provider logout and reboot behavior determine whether it stays available.
 - **Herdr** runs a persistent server inside the workspace. Your laptop is only a
   client: closing it does not stop the agents.
 
@@ -23,9 +23,11 @@ sshpod provider add vm --type ssh --host devbox
 sshpod doctor --provider vm
 ```
 
-`devbox` is the host alias from your `~/.ssh/config`. On systemd hosts,
-`doctor` warns when login lingering is disabled; without it, rootless Podman
-containers can stop when you log out of the provider.
+`devbox` is the host alias from your `~/.ssh/config`. On systemd providers,
+run `sudo loginctl enable-linger USER` as an administrator on the provider
+when the workspace must outlive the last login. Replace `USER` with the
+rootless Podman login account. See [provider reboot recovery](/providers#recover-after-a-provider-reboot)
+for the optional restart policy and doctor check.
 
 ## 2. Start the workspace
 
@@ -92,19 +94,22 @@ sshpod status project --provider vm --health
 sshpod monitor project --provider vm --interval 10 --herdr-workspace workspace-1
 ```
 
-Telemetry inspects workspace infrastructure only; it never captures prompts,
+The CLI compares unlimited workspace usage with provider capacity when
+available. Herdr notifications use the agent's container limits. Telemetry
+inspects workspace infrastructure only; it never captures prompts,
 terminal transcripts, credentials, or the host Podman socket.
 
-## What keeps running, and what does not
+## Workspace and agent lifetime
 
-- The container, the Herdr server and every agent process keep running with no
-  client attached.
+- While the workspace stays up, its Herdr server and agent processes can
+  continue with no client attached.
 - Your forwarded SSH agent is available only while a client session that
   forwards it is connected. An agent working on its own while you are away can
   edit, build, test and commit, but pushing or signing over SSH waits until you
   reconnect.
-- Secret files stay in memory until the workspace stops. After a restart that
-  sshpod did not perform, run `sshpod up` to deliver them again.
+- After a provider reboot, run `sshpod up project --provider vm` to resume
+  the workspace and republish mapped secrets. Send any files delivered with
+  `secret put` again. Podman boot restart applies only when you opt in.
 - `sshpod down` stops everything; `sshpod delete --purge` also removes a
   checkout that sshpod cloned.
 

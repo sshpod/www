@@ -23,7 +23,9 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | `provider "vm" is unreachable` | `ssh` exited 255: check the host, network, and SSH authentication with `doctor --provider vm`. |
 | Podman missing on a provider | Install Podman there, or point the provider at another executable with `--podman`. |
 | A project uses unsupported settings | Run `check` to list every blocker at once. |
-| A runtime setting requires approval | Add the named provider `allow` entry, or use `up` / `rebuild --allow` with an explicit provider. See [approvals](/config#runtime-approvals). |
+| A runtime setting requires approval | Add the named provider `allow` entry or use `--allow` on `up`, `rebuild`, or `pull` with an explicit provider. See [approvals](/config#runtime-approvals). |
+| OpenSSH reports a missing ProxyCommand executable after upgrading | Run the current binary through its stable path and use [`ssh-config --refresh`](/openssh#refresh-or-verify-entries). |
+| A workspace is stopped after a provider reboot | Run `sshpod up <workspace> --provider <name>` and redeliver one-time secrets. See [provider reboot recovery](/providers#recover-after-a-provider-reboot). |
 | An edited configuration no longer parses or validates | Try [`ssh --recover` or `exec --recover`](/openssh#recovery-sessions) in the running container. |
 | A target is busy | Let its active lifecycle operation finish, then retry; other targets can run concurrently. |
 | An init-enabled container cannot be created | If Podman reports a missing init binary, install catatonit or correct `init_path` on the provider. Do not mount over `/run`. |
@@ -92,7 +94,10 @@ For a remote Podman engine, an enabled SELinux mode remains unknown.
 
 The report also inventories CPU, memory, and available storage; unknown facts
 are not passes. On SSH providers, disabled login lingering produces an advisory
-when the system reports it, since logout policy may stop rootless containers.
+when the system reports it. If workspaces must survive the last login session,
+enable lingering for the rootless Podman account. When `restart: unless-stopped`
+is configured, doctor checks whether `podman-restart.service` is enabled for boot.
+See [provider reboot recovery](/providers#recover-after-a-provider-reboot).
 These runtime checks also appear in `check --provider`.
 
 If a probe times out during a Podman runtime or Compose check, that check is
@@ -112,7 +117,8 @@ For local Features it validates the manifest (including `remoteEnv`) and reports
 requested runtime settings; when a lockfile exists it also verifies that every
 directly declared OCI Feature is pinned, while OCI Feature runtime metadata
 stays unresolved until a build. It also
-reports the effective `userEnvProbe`, accepted `waitFor` behavior, requested
+reports multiline `remoteEnv` values that the default OpenSSH server will skip,
+the effective `userEnvProbe`, accepted `waitFor` behavior, requested
 `appPort` mappings, and the required `--subdir` when run from a subdirectory of a
 local clone with an SSH provider selected. `hostRequirements` shortfalls or unknown facts are warnings and
 do not fail the check. Compose service settings remain outside runtime approval

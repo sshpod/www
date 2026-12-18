@@ -41,14 +41,14 @@ Strict JSONC (`//` and `/* ... */` comments) is accepted.
 | `workspaceMount` | String-form mount overriding the default bind of the source onto `workspaceFolder`. |
 | `mounts` | String-form and object-form bind and named-volume mounts. |
 | `runArgs`, `init`, `capAdd`, `securityOpt` | Validated runtime settings; host-impacting settings require [approval](/config#runtime-approvals). See [runtime options](#runtime-options). |
-| `containerEnv`, `remoteEnv` | `containerEnv` applies at container creation; `remoteEnv` applies to sessions and container hooks (a `null` value unsets an inherited variable). See [environment transport](/openssh#environment-transport). |
+| `containerEnv`, `remoteEnv` | `containerEnv` applies at container creation; `remoteEnv` applies to sessions and container hooks (a `null` value unsets an inherited variable). Native OpenSSH stdio skips multiline values and warns with the variable names. See [environment transport](/openssh#environment-transport). |
 | `containerUser`, `remoteUser`, `updateRemoteUserUID` | Process and session users, with automatic rootless mapping. See [users and image metadata](#users-and-image-metadata). |
 | `userEnvProbe` | Defaults to `loginInteractiveShell`; see [session environment](/openssh#user-environment-probe). |
 | `overrideCommand` | Defaults to `true` for image/Dockerfile workspaces; `false` retains the image command. |
 | `appPort` | Publish TCP ports on the provider loopback; see [published ports](#published-ports). |
 | `waitFor` | All valid values accepted; startup still waits through `postStartCommand`. |
 | `hostRequirements` | Advisory CPU, memory, storage, and GPU requirements. |
-| `shutdownAction` | Explicit `none` is supported; client disconnection leaves the workspace running. |
+| `shutdownAction` | Explicit `none` is supported. Workspace availability after the last logout or a provider reboot depends on [provider settings](/providers#recover-after-a-provider-reboot). |
 | `forwardPorts`, `portsAttributes`, `otherPortsAttributes` | Used by [`sshpod forward`](/cli#forward) to bind local IPv4 loopback TCP listeners on request. |
 | `customizations` | Exposed with resolved variables via [`sshpod customizations`](/cli#customizations). |
 | `initializeCommand` | Runs on the selected host on each `up`, in the workspace directory. |

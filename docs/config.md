@@ -94,6 +94,19 @@ sshpodAgent:
 the exact compiled-in `SHA256SUMS`, tarball, and extracted ELF binary SHA-256
 pins before caching under `${XDG_CACHE_HOME:-$HOME/.cache}/sshpod/agent/<version>/<target>/sshpod-agent`.
 
+## Managed OpenSSH files
+
+`sshConfigPath` selects the default managed OpenSSH file. Use an absolute
+path or a path starting with `~/`.
+
+```yaml
+sshConfigPath: ~/.ssh/config.d/sshpod
+```
+
+The default is `~/.ssh/sshpod`. `ssh-config --file PATH` selects a file for an
+individual host and remembers it for later commands. Add an `Include` to your
+OpenSSH client config. See [managed host entries](/openssh#generate-and-manage-a-host-entry).
+
 ## `providers`
 
 A map of provider name to definition. Only `local` and `ssh` types exist.
@@ -106,6 +119,7 @@ A map of provider name to definition. Only `local` and `ssh` types exist.
 | `sshArgs` | `ssh` | `[]` | Extra connection arguments passed to the system `ssh` command. |
 | `forwardAgent` | both | `false` | Enable the agent mount on new standalone containers and forward the client agent to sessions (including Compose services created with `up --forward-agent`) by default. Hooks and dotfiles require an explicit [forwarding flag](/openssh#client-agent-in-workspace-commands). |
 | `allow` | both | `[]` | Provider-wide runtime approvals; see below. |
+| `restart` | both | `"no"` | Opt standalone containers into Podman restart with `unless-stopped`. See [recovery after reboot](/providers#recover-after-a-provider-reboot). |
 
 Because `podman` and `sshArgs` have defaults, a minimal provider needs only
 `type` (plus `host` for SSH). `defaultProvider`, custom `podman` paths, and
@@ -143,18 +157,19 @@ and one optional `CAP_` prefix, then normalize to uppercase without it.
 Duplicates collapse. Unknown entries, whitespace, comma lists, wildcards,
 Unicode, and entries over 64 bytes are rejected.
 
-For a temporary grant, repeat `--allow` on `up` or `rebuild`, always with an
-explicit `--provider`:
+For a temporary grant, repeat `--allow` on `up`, `rebuild` or `pull` with an
+explicit `--provider`.
 
 ```sh
 sshpod up demo --provider local --allow cap-add:NET_RAW --allow selinux-label-disable
 sshpod rebuild demo --provider vm --allow host-network
+sshpod pull demo --provider vm --allow selinux-label-disable
 ```
 
 The command combines temporary and provider grants. Temporary grants expire
 with the command and are never saved. `ssh --start` uses provider grants only.
-`pull` also checks current provider grants, including recorded Feature requests,
-and has no `--allow` flag.
+`pull` checks current project and recorded Feature requests against the combined
+grants. Additional elevated settings require their own approval.
 
 Creating or replacing a standalone container is refused without the required
 grants. Project settings are checked before host initialization, image builds,
@@ -180,9 +195,9 @@ Compose files can configure their own service settings.
 ::: warning Upgrade note
 Host-impacting settings now require approval. Existing provider configurations
 that use them must add the corresponding `allow:` entries before creating or
-rebuilding workspaces. A temporary `--allow` works only for that `up` or
-`rebuild`; persistent workflows such as `ssh --start` and `pull` use the provider
-list. Older releases reject provider definitions containing `allow`.
+rebuilding workspaces. Grant a setting with `--allow` for one invocation, or
+save a provider grant for workflows that need recurring approval. Older
+releases reject provider definitions containing `allow`.
 :::
 
 ## Concurrent lifecycle commands

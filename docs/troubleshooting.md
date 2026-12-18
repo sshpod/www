@@ -69,8 +69,9 @@ For SSH providers it also checks non-interactive authentication against an
 already trusted host key, Git, and the utilities used for remote checkouts
 (`flock`, `mktemp`, `mv -nT`). Configuration reads also require coreutils
 `timeout` and `head`; submodule initialization uses `xargs -0`, `sed`, and `cut`.
-Optional tools, such as the Dev Container CLI,
-appear as skipped. A failed required check returns a nonzero exit status, so
+The optional `Dev Container CLI` and `Python 3` rows show `skip` when those
+tools are missing. Python 3 is used by `delete --purge`.
+A failed required check returns a nonzero exit status, so
 the command works in scripts and CI. Advisory `warn` results do not change the
 exit status.
 

@@ -167,6 +167,8 @@ says why, when it was reused or supplied by you (including directory-bound local
 workspaces), belongs to a Compose workspace, is used by another container or
 binding, or contains unreadable directories, special files, nested mounts,
 linked worktrees or extra Git directories. Volumes are always kept.
+Checkout purge requires `python3` and `timeout` on the provider's PATH.
+`doctor --provider` reports whether `python3` is available.
 
 Uncommitted, unpushed or unverifiable work needs you to type `yes` at the
 terminal; without a terminal the purge stops. `--force` skips only that Git
@@ -228,10 +230,11 @@ sshpod monitor <workspace> [--provider <name>] [--once] [--output text|json] \
 | `--herdr-machine <ID_OR_LABEL>` | Route debounced `sshpod:health` pressure notifications to a saved Herdr machine. |
 | `--herdr-workspace <ID>` | Publish short-lived `sshpod:health` resource tokens (and alerts) to a Herdr workspace. |
 
-The default pressure threshold is 90% for each metric. Text uses the
-same memory and disk units as `status --health`. It labels
-`Workspace folder:`, `Disk pressure:`, and `Inode pressure:` when those
-metrics are available. Memory usage and pressure use the cgroup v2 working
+The default pressure threshold is 90% for each metric. The `Disk:` and
+`Inodes:` rows use the same unquoted format as `status --health`.
+Text quotes the `Workspace folder:` path and shows `Disk pressure:` and
+`Inode pressure:` when those metrics are available.
+Memory usage and pressure use the cgroup v2 working
 set, which subtracts inactive file cache from the total memory charge. JSON
 retains both `memory.current_bytes` and `memory.inactive_file_bytes`. CPU is shown
 as a rate in cores between samples. If a workspace has no memory or CPU limit,
@@ -500,9 +503,10 @@ sshpod doctor --provider vm --output json
 Plain `doctor` reports the local Podman version. With `--provider`, it checks
 the configured Podman executable and runtime and, for SSH providers,
 non-interactive authentication, Git, and the utilities used for remote
-checkouts. Optional tools such as the Dev Container CLI appear as skipped. A
-failed required check returns a nonzero exit status. Rootless mode, subordinate
-UID/GID mappings, SELinux, host capacity, and available login-lingering facts
+checkouts. The optional `Dev Container CLI` (for Feature builds) and `Python 3`
+(for `delete --purge`) checks pass when the tool is available and show `skip`
+when it is missing. A failed required check returns a nonzero exit status.
+Rootless mode, subordinate UID/GID mappings, SELinux, host capacity, and available login-lingering facts
 are also reported. When a provider opts into `restart: unless-stopped`,
 doctor reports both `Podman restart service` enablement and `Podman unless-stopped`
 support in the installed unit. Advisory `warn` rows do not fail. See [provider readiness](/troubleshooting#provider-readiness).

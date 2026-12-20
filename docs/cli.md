@@ -327,6 +327,25 @@ sshpod exec myproject --provider local -- cargo test --offline
 sshpod exec myproject --provider vm --env APP_MODE=debug -- printenv APP_MODE
 ```
 
+#### Interrupting a command
+
+On a local provider with Podman older than 6.2, `SIGINT` or `SIGTERM` can
+stop `sshpod exec` without a PTY while the command keeps running in the
+container. Podman 6.2 added signal forwarding for attached `podman exec`
+sessions. See the [Podman 6.2 release notes](https://github.com/podman-container-tools/podman/releases/tag/v6.2.0).
+
+To stop a command that is still running, use `sshpod status` to find the
+container name and run `podman top <container> pid args` on the provider host.
+Verify the command's container PID, then signal it from another session on
+the same workspace and provider. This example uses PID `1234`.
+
+```sh
+sshpod exec myproject --provider local -- sh -c 'kill -TERM "$1"' sh 1234
+```
+
+For scripts, run `timeout` inside the container if the image provides it.
+For example, run `sshpod exec myproject -- timeout 5m ./task`.
+
 #### Session environment
 
 Values are passed without shell expansion. Later files override earlier files,

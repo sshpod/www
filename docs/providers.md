@@ -265,9 +265,19 @@ containers. Upstream Podman 5.8.0 added boot selection for this policy, and
 5.8.2 fixed shutdown handling. Distribution packages may backport those changes.
 If the installed unit starts only `always` containers, enabling it cannot help
 these workspaces. Doctor skips the enablement advice in that case. A
-supported unit may name Podman by either its path or its resolved symlink path. Boot starts run through Podman. Run `sshpod up` afterwards to
-reconcile secret mappings. Compose services use their own restart settings.
+supported unit may name Podman by either its path or its resolved symlink
+path. After Podman starts a workspace at boot, run `sshpod up` to reconcile
+secret mappings and run [`postStartCommand`](/devcontainer#lifecycle-order) for
+that start. Compose services use their own restart settings.
 [Podman restart policies](https://docs.podman.io/en/stable/markdown/podman-create.1.html#restart-policy)
+
+Starting with sshpod 0.9.2, a standalone workspace created or rebuilt with
+automatic restart and agent forwarding keeps its agent bind directory under
+`~/.sshpod-agent` on the provider. This directory survives a reboot. If an
+existing workspace still binds its agent directory under `/run/user/<uid>`,
+save any data you need from the container's writable layer and run
+`sshpod rebuild myproject --provider sandbox --forward-agent` before removing
+your boot-time workaround.
 
 ::: info Upgrading from sshpod 0.2.0 `sync`
 `sshpod sync` was removed in favor of Git-bootstrapped workspaces. Workspaces

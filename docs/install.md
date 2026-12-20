@@ -89,13 +89,15 @@ sshpod --version
 sshpod doctor
 ```
 
-`sshpod -V` prints the package version (for example, `sshpod 0.9.0`).
+`sshpod -V` prints the package version (for example, `sshpod 0.9.2`).
 `sshpod --version` also includes the nine-character source Git commit and commit
 date in parentheses when built from Git (or the nine-character commit alone for
 packaged crates).
 
 After upgrading, run [`sshpod ssh-config --refresh`](/openssh#refresh-or-verify-entries)
-if managed OpenSSH entries still reference an older executable.
+if managed OpenSSH entries still reference an older executable. Once sshpod
+0.9.2 saves a [post-start completion record](/devcontainer#lifecycle-order),
+reading that client configuration requires sshpod 0.9.2 or later.
 
 `sshpod doctor` runs `podman --version` locally and reports it:
 

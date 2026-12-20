@@ -59,9 +59,13 @@ Forwarding through an in-container SSH server uses the separate
 [OpenSSH host entry](#agent-forwarding).
 
 The client needs a responsive agent and a user-owned `XDG_RUNTIME_DIR` with
-mode `0700`. For an SSH provider, the host must run Linux, have a user-owned
-`/run/user/<uid>` with mode `0700`, provide Python 3, and allow remote Unix
-socket forwarding.
+mode `0700`. SSH providers need Linux, Python 3, and remote Unix socket
+forwarding. By default, the provider stores agent directories under its
+user-owned `/run/user/<uid>` with mode `0700`. Standalone workspaces with
+[automatic restart](/providers#recover-after-a-provider-reboot) use
+`~/.sshpod-agent` on the provider when created or rebuilt with sshpod 0.9.2
+or later. If Unix socket forwarding fails on an enforcing provider, see
+[SELinux agent forwarding](/troubleshooting#selinux-agent-forwarding).
 
 The relay permits only listing keys and signing. Any process in the workspace
 can request signatures while a forwarded session is live, even if another
@@ -139,6 +143,10 @@ To supply your own `sshd_config`, pass `--sshd-config /etc/ssh/workspace_sshd_co
 with an absolute path inside the container. In that mode the configuration file
 and its host keys must be readable by the workspace session user, and your
 project manages host-key persistence.
+
+The default native stdio server preserves the workspace process's umask
+when it launches `sshd`. The generated host key and any staged
+`sshd_config` use mode `0600`.
 
 The default native stdio server stages single-line `remoteEnv` values
 privately. It skips multiline values and warns with each variable name, so the

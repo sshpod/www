@@ -25,7 +25,8 @@ sshpod logs myproject --provider vm    # timeline of the latest up or rebuild
 | A project uses unsupported settings | Run `check` to list every blocker at once. |
 | A runtime setting requires approval | Add the named provider `allow` entry or use `--allow` on `up`, `rebuild`, or `pull` with an explicit provider. See [approvals](/config#runtime-approvals). |
 | OpenSSH reports a missing ProxyCommand executable after upgrading | Run the current binary through its stable path and use [`ssh-config --refresh`](/openssh#refresh-or-verify-entries). |
-| A workspace is stopped after a provider reboot | Run `sshpod up <workspace> --provider <name>` and redeliver one-time secrets. See [provider reboot recovery](/providers#recover-after-a-provider-reboot). |
+| A workspace is stopped after a provider reboot | Run `sshpod up <workspace> --provider <name>` and redeliver one-time secrets. If Podman reports a missing agent bind directory, see [provider reboot recovery](/providers#recover-after-a-provider-reboot) for the rebuild step. |
+| `remote port forwarding failed for listen path` on an enforcing SELinux provider | See [SELinux agent forwarding](#selinux-agent-forwarding). |
 | An edited configuration no longer parses or validates | Try [`ssh --recover` or `exec --recover`](/openssh#recovery-sessions) in the running container. |
 | A target is busy | Let its active lifecycle operation finish, then retry; other targets can run concurrently. |
 | An init-enabled container cannot be created | If Podman reports a missing init binary, install catatonit or correct `init_path` on the provider. Do not mount over `/run`. |
@@ -94,6 +95,8 @@ mounts remain the project's responsibility; see
 [workspace mounts](/devcontainer#workspace-mounts).
 An older engine can pass readiness while reporting runtime details as unknown.
 For a remote Podman engine, an enabled SELinux mode remains unknown.
+On an enforcing SSH provider, the `SELinux agent forwarding` row shows `skip`
+and explains which [policy permission](#selinux-agent-forwarding) to check.
 
 The report also inventories CPU, memory, and available storage; unknown facts
 are not passes. On SSH providers, disabled login lingering produces an advisory
@@ -110,6 +113,23 @@ These runtime checks also appear in `check --provider`.
 
 If a probe times out during a Podman runtime or Compose check, that check is
 reported as skipped with an incomplete inspection, and completed checks are kept.
+
+## SELinux agent forwarding
+
+On an enforcing SSH provider, Podman labels the agent bind directory
+`container_file_t`. The provider policy must let the OpenSSH session domain
+(`sshd_session_t` on recent Fedora) create and remove sockets there.
+
+If `sshpod exec --forward-agent` or a startup hook reports
+`remote port forwarding failed for listen path`, run
+`sshpod doctor --provider vm` and ask the provider administrator to check
+the SELinux audit log. For a matching denial, use a provider policy that
+permits the required socket operations and retains workspace label separation.
+
+For an interactive OpenSSH connection, a [workspace host entry with forwarding
+enabled](/openssh#agent-forwarding) carries the agent to the workspace's own SSH
+server. That path is available even when provider policy blocks the relay used
+by `sshpod exec --forward-agent` and lifecycle hooks.
 
 ## Project compatibility
 

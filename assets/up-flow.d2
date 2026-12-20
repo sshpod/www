@@ -84,7 +84,7 @@ start: "Stopped container\nPodman start" {
   class: branch
 }
 
-reuse: "Running container\nReuse & resume any pending hooks" {
+reuse: "Running container\nReuse & check for pending startup hooks" {
   class: branch
 }
 
@@ -108,4 +108,5 @@ image -> reuse
 create -> post_start
 start -> post_start
 post_start -> ready
-reuse -> ready
+reuse -> post_start: "Post-start hook due"
+reuse -> ready: "No startup hooks due"

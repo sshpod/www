@@ -425,6 +425,10 @@ up to 16, waiting for all commands in the stage before advancing):
   `postCreateCommand` → [personal dotfiles](/dotfiles) (if configured) →
   `postStartCommand`.
 - **Restarting a stopped container**: `postStartCommand`.
+- **Reusing a standalone container started by Podman**: The next `sshpod up`
+  runs `postStartCommand` once for that start in each client configuration.
+  The first `up` with a new or upgraded client can also run the hook for the
+  current start.
 - **Interactive shell (`sshpod ssh`)**: `postAttachCommand` runs before the
   shell starts (`sshpod exec` runs the requested command directly without
   `postAttachCommand`).
